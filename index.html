@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.96 · 9 Dec 2026';
+const VER='v0.97 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1051,7 +1051,9 @@ function spinOf(f){
   else a=lerp(sp[2],sp[3],eIO(clamp((t-dw-de-dh)/dr,0,1)));
   return -a*Math.PI;
 }
-function slipV(f){ const s=f.slip; return (s.dir&&s.t<s.dur)?s.dir*.42*Math.sin(Math.PI*s.t/s.dur):0; }
+/* head movement: the slip puts the head well off the line and holds it there for a moment (a flat top, not a spike),
+   so a well-timed slip is a real miss and a late one is not. */
+function slipV(f){ const s=f.slip; return (s.dir&&s.t<s.dur)?s.dir*.5*Math.pow(Math.sin(Math.PI*s.t/s.dur),.6):0; }
 
 function basePose(f,t){
   const lean=.06+(f.clRole==='def'?f.clK*.36:0)+f.shK*.62+(f.sprT>0?.42:0)+f.sad*.35+f.leanA+f.wob*.16*Math.sin(t*4.2+f.ph)+f.duck*.14+f.blk*.1+f.gnp*.85, sway=f.wob*Math.sin(t*5.5+f.ph)*.11, sv=slipV(f);
@@ -1191,7 +1193,7 @@ function updateStrike(f,dt){
   const s=f.strike; if(!s) return;
   const d=s.def, o=f.opp; s.t+=dt;
   const dw=s.dw, de=s.de, dh=d.hold, dr=d.ret*s.tm, t=s.t;
-  if(!s.locked){ s.aim=aimTarget(f,d); if(t>=dw*.55) s.locked=true; }
+  if(!s.locked){ s.aim=aimTarget(f,d); if(t>=dw*.35) s.locked=true; }      // aim locks early: a slip after the wind-up is not tracked
   if(t<dw){ s.phase='wind'; }
   else if(t<dw+de){ if(s.phase!=='ext'){ s.phase='ext'; if(!f.cl){ f.kx+=f.Fx*d.lunge*SC; f.kz+=f.Fz*d.lunge*SC; } sfx.whoosh(d.pw); if(f.cl==='att'&&/^knee/.test(s.key)){ o.leanV+=5; o.hd.vy-=90*SC; } } }   // in the tie he yanks the head down into the knee
   else if(t<dw+de+dh){ if(s.phase!=='hold') f.lastImp=f.clk; s.phase='hold'; }
@@ -1199,7 +1201,9 @@ function updateStrike(f,dt){
   else {
     f.strike=null; f.state='idle';
     f.recover=Math.max(f.recover,d.rec+(s.hit?0:d.pen));
-    if(!s.hit){ const ev=(o.slip.dir&&o.slip.t<o.slip.dur+.15)||o.duck>.5||o.dodgeCd>.1, mul=ev?2.8:1.8, C=s.cost||d.st*1.3; tire(f,C*(mul-.5),C*mul*.042*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */ if(!isGnp(s.key)&&o.state!=='down'&&hdist(f,o)<1.6) comm.miss(f,o,s.key,(o.slip.dir&&o.slip.t<o.slip.dur+.15)?'slip':o.duck>.5?'duck':null); }
+    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.8:1.8, C=s.cost||d.st*1.3; tire(f,C*(mul-.5),C*mul*.042*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
+      if(ev&&o.state==='idle'&&!o.gpos){ o.cWin=Math.max(o.cWin||0,.55); if(d.pw>.75&&Math.random()<.55) popup({x:o.pose.head.x,y:o.pose.head.y+.5,z:o.pose.head.z},dk?'DUCKED':'SLIPPED','#7fe3a8'); }   // a clean evade is your moment to answer
+      if(!isGnp(s.key)&&o.state!=='down'&&hdist(f,o)<1.6) comm.miss(f,o,s.key,sl?'slip':dk?'duck':null); }
     return;
   }
   const pos=strikePos(f);
@@ -1207,7 +1211,10 @@ function updateStrike(f,dt){
   s.pv=s.prev; s.prev=pos;
   if(!s.hit&&((s.phase==='ext'&&(t-dw)/de>.55)||s.phase==='hold')&&(o.state!=='down'||(isGnp(s.key)&&!o.getting))){
     const z=zonePt(o,d.zone);
-    if(dist3(pos,z)<zr(d.zone)+(isFoot(d)?.03:0)){ s.hold={x:pos.x,y:pos.y,z:pos.z}; resolveHit(f,o,s,pos,z); }
+    /* a man who has slipped the line or ducked is a smaller target: the glove has to arrive on him, not near him */
+    const evd=(o.slip.dir&&o.slip.t<o.slip.dur*.92)||o.duck>.55;
+    const rad=zr(d.zone)*(evd?(isFoot(d)?.85:.5):1)+(isFoot(d)?.03:0);
+    if(dist3(pos,z)<rad){ s.hold={x:pos.x,y:pos.y,z:pos.z}; resolveHit(f,o,s,pos,z); }
   }
 }
 function resolveHit(a,o,s,pos,z){
@@ -1393,9 +1400,9 @@ function knockDown(f,final,zone){
 function ringRoom(x,z){ let m=1e9; for(let k=0;k<8;k++){ const a=k*Math.PI/4; m=Math.min(m,CAGE_A-.3-(x*Math.cos(a)+z*Math.sin(a))); } return m; }
 function doDodge(f,dir){ if(NET.on&&NET.g){ if(f===E) netSend({t:'a',a:'dd',d:dir}); return; }
   if(f.gpos||f.dodgeCd>0||f.state!=='idle'||f.stun>0||f.stamina<6||game.state!=='fight') return false;
-  if(dir==='back'){ f.dodgeCd=.5; f.stamina-=4; f.kx-=f.Fx*2.4; f.kz-=f.Fz*2.4; f.leanV-=7; return true; }   // sway back: lean away and hop out of range
-  f.slip.dir=dir; f.slip.t=0; f.slip.dur=dir?.42:.5; f.dodgeCd=.6; tire(f,4,.3);
-  if(dir){ f.kx+=f.Rx*dir*1.05; f.kz+=f.Rz*dir*1.05; }
+  if(dir==='back'){ f.dodgeCd=.36; f.stamina-=3; f.kx-=f.Fx*3.4; f.kz-=f.Fz*3.4; f.leanV-=9; return true; }   // sway back: lean away and hop out of range
+  f.slip.dir=dir; f.slip.t=0; f.slip.dur=dir?.36:.44; f.dodgeCd=.4; tire(f,3.5,.12);
+  if(dir){ f.kx+=f.Rx*dir*2.6; f.kz+=f.Rz*dir*2.6; }        // a real step off the line, not a lean
   return true;
 }
 
@@ -1996,8 +2003,23 @@ const SIGS={counter:[['the counter right hand',['cross']],['the pull counter',['
   mma:[['the one-two head kick',['jab','cross','hkick']],['the punch into the takedown',['cross','td']]],
   sniper:[['the teep',['teep']],['the long right hand',['jab','cross']],['the leg kick',['leg']]]};
 function sigFor(id,style){ const L=SIGS[style]||SIGS.mma; let h=0; for(const ch of String(id)) h=(h*31+ch.charCodeAt(0))%997; const s=L[h%L.length]; return {name:s[0],combo:s[1]}; }
+/* how the computer answers a shot it has read: duck under the hook, sway back from the uppercut, check the kick, then counter */
+function aiPunish(f,key){
+  const foot=/^(leg|hkick|bkick|teep|shk|sbk|fknee|knee)/.test(key), body=/^(body|bhook)/.test(key),
+        upper=/^upper/.test(key), hook=/^(hook|hookR|overhand|elbow|elbowL)/.test(key);
+  /* the answer depends on the shot, not just on the timing: an uppercut or an elbow is a short punch, so step out of
+     its range and cross over the top; a hook can be ducked and answered with the uppercut; a kick gets checked. */
+  AI.dodge=foot?'check':upper?'back':hook?'duck':body?'block':'back';
+  AI.dodgeDelay=0; AI.dodgeT=.85; AI.sided=false;
+  AI.combo.length=0;
+  const counter=upper?['cross']:hook?['upper']:foot?['cross']:['cross','hook'];
+  if(!f.strike&&!f.buffer&&!f.gpos&&f.stamina>12) f.buffer={key:counter[0],t:.45};    // he answers straight away, not after a pause
+  if(Math.random()<.6+AI.skill*.3) AI.combo=counter.slice();
+  popup({x:f.pose.head.x,y:f.pose.head.y+.62,z:f.pose.head.z},'READ IT','#f4c25b');
+}
 function aiThink(f,dt,t){
   const o=f.opp, d=hdist(f,o);
+  AI.read=Math.max(0,(AI.read||0)-dt*.05);                    // he forgets a pattern slowly, so you can change it up
   f.duckIn=0; f.blockIn=0; f.lowIn=0; f.moveF=0; f.moveS=0;
   if(f.state==='down'){
     if(f.final) return;
@@ -2035,15 +2057,17 @@ function aiThink(f,dt,t){
   }
   if(f.hitT>.55&&!AI.hitRoll){ AI.hitRoll=true; if(Math.random()<.3+AI.react*.6){ AI.dodge='block'; AI.dodgeDelay=0; AI.dodgeT=.7; AI.combo.length=0; } }
   if(f.hitT<=0) AI.hitRoll=false;
-  /* anti-spam: a man who throws the same shot three times gets read. The computer ducks or checks it, then fires back. */
+  /* anti-spam: the computer remembers what you throw. Three of the same shot in a row, or four of the same kind inside
+     three seconds, and it reads that shot: it slips off the line on the wind-up and answers with its own. */
   if(o.strike&&o.strike.id!==AI.seenK){
-    AI.seenK=o.strike.id; (AI.pSeq||(AI.pSeq=[])).push(o.strike.key); if(AI.pSeq.length>4) AI.pSeq.shift();
-    const q=AI.pSeq, n=q.length;
-    if(n>=3&&q[n-1]===q[n-2]&&q[n-2]===q[n-3]&&f.state==='idle'&&f.stun<=0&&f.recover<=0&&Math.random()<.45+AI.skill*.4){
-      const k=q[n-1], foot=/^(leg|hkick|bkick|teep|shk|sbk|fknee|knee)/.test(k), body=/^(body|bhook|bkick)/.test(k);
-      AI.dodge=foot?'check':body?'block':'duck'; AI.dodgeDelay=rnd(.04,.16); AI.dodgeT=.9; AI.combo.length=0;
-      if(Math.random()<.5+AI.skill*.3) AI.combo=pick([['cross'],['hook'],['jab','cross'],['upper']]).slice();
-      AI.pSeq=[];
+    AI.seenK=o.strike.id;
+    const key=o.strike.key, zone=o.strike.def.zone;
+    (AI.hist||(AI.hist=[])).push({t:game.t,key,zone});
+    AI.hist=AI.hist.filter(h=>game.t-h.t<2.6);
+    const sameKey=AI.hist.filter(h=>h.key===key).length, sameZone=AI.hist.filter(h=>h.zone===zone).length;
+    if(sameKey>=3||(sameKey>=2&&sameZone>=6)) AI.read=Math.min(1,(AI.read||0)+.34);   // a real combination is fine; the same shot over and over is not
+    if((AI.read||0)>.12&&f.state==='idle'&&f.stun<=0&&f.recover<=0&&Math.random()<AI.read*(.5+AI.skill*.45)){
+      aiPunish(f,key); AI.read=Math.max(0,AI.read-.4); AI.hist=[]; AI.pSeq=[];
     }
   }
   if(f.cWin>0&&f.state==='idle'&&f.recover<=0&&f.stun<=0&&!AI.combo.length&&Math.random()<(.5+AI.skill*.4)*dt*12&&inRange(f,'cross')){ AI.combo=pick([['cross'],['jab','cross'],['hook'],['cross','hook']]).slice(); f.cWin=0; }
@@ -2238,7 +2262,7 @@ for(const b of document.querySelectorAll('#btns button:not(.rb)')){
 }
 ctl.addEventListener('contextmenu',e=>e.preventDefault());
 
-const KEYS={KeyJ:'jab',KeyK:'cross',KeyU:'hook',Digit8:'hookR',KeyI:'upper',KeyP:'upperL',KeyL:'body',Digit1:'bodyL',Digit2:'bhookL',Digit3:'bhookR',KeyO:'elbow',Comma:'elbowL',KeyR:'knee',KeyV:'fknee',KeyT:'superman',KeyY:'overhand',KeyH:'sbk',KeyG:'shk',Period:'shsk',Space:'leg',KeyQ:'legL',KeyB:'teep',KeyN:'bkick',KeyX:'bkickL',KeyM:'hkick',KeyZ:'hkickL',Digit5:'clinch',Digit6:'td'};
+const KEYS={KeyJ:'jab',KeyK:'cross',KeyU:'hook',Digit8:'hookR',KeyI:'upper',KeyP:'upperL',KeyL:'body',Digit1:'bodyL',Digit2:'bhookL',Digit3:'bhookR',KeyO:'elbow',Comma:'elbowL',KeyR:'knee',KeyV:'fknee',KeyT:'superman',KeyY:'overhand',KeyH:'sbk',KeyG:'shk',Period:'shsk',Slash:'leg',KeyQ:'legL',KeyB:'teep',KeyN:'bkick',KeyX:'bkickL',KeyM:'hkick',KeyZ:'hkickL',Digit5:'clinch',Digit6:'td'};
 /* typing into a text box (fighter name, room code...) must never be eaten by the game's keyboard controls */
 const typing=e=>{ const t=e.target; return !!(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable)); };
 addEventListener('keydown',e=>{
@@ -2251,7 +2275,7 @@ addEventListener('keydown',e=>{
   else if(e.code==='KeyD'||e.code==='ArrowRight') kb.r=true;
   else if(e.code==='KeyS'||e.code==='ArrowDown') kb.d=true;
   else if(e.code==='KeyW'||e.code==='ArrowUp') kb.u=true;
-  else if(e.code==='KeyF'||e.code==='Semicolon') kb.b=true;
+  else if(e.code==='KeyF'||e.code==='Semicolon'||e.code==='Space'){ e.preventDefault(); kb.b=true; }
   else if(e.code==='KeyC') kb.lo=true;
   else if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyE'){ e.preventDefault(); kb.sh=true; fireDodge(); }
   else if(KEYS[e.code]){ e.preventDefault(); const kf=kbF(); if(kf){ getUpTap(kf); fireStrike(KEYS[e.code],kf); } }
@@ -2262,7 +2286,7 @@ addEventListener('keyup',e=>{
   else if(e.code==='KeyD'||e.code==='ArrowRight') kb.r=false;
   else if(e.code==='KeyS'||e.code==='ArrowDown') kb.d=false;
   else if(e.code==='KeyW'||e.code==='ArrowUp') kb.u=false;
-  else if(e.code==='KeyF'||e.code==='Semicolon') kb.b=false;
+  else if(e.code==='KeyF'||e.code==='Semicolon'||e.code==='Space') kb.b=false;
   else if(e.code==='KeyC') kb.lo=false;
   else if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyE') kb.sh=false;
 });
@@ -2674,7 +2698,7 @@ const TSTEPS=[
    done:T=>{ const r=T.log.filter(x=>T.now-x.t<2.6).map(x=>x.k); return r.length>=3&&r.slice(-3).join()==='jab,cross,jab'; }},
   {id:'hook',title:'Hook',text:()=>tk('Hold LB and press X for a left hook.','Press U for a left hook.','Press LEAD HAND and slide your thumb UP for a hook.'),done:T=>T.thrown.some(k=>k==='hook'||k==='hookR')},
   {id:'body',title:'Body shot',text:()=>tk('Hold LT and press Y to go to the body.','Press L to go to the body.','Press REAR HAND and slide DOWN to go to the body.'),done:T=>T.thrown.some(k=>/^body|bhook/.test(k))},
-  {id:'kick',title:'Leg kick',text:()=>tk('Press B for a leg kick.','Press Space for a leg kick.','Tap REAR LEG for a leg kick.'),done:T=>T.thrown.some(k=>k==='leg'||k==='legL')},
+  {id:'kick',title:'Leg kick',text:()=>tk('Press B for a leg kick.','Press / for a leg kick.','Tap REAR LEG for a leg kick.'),done:T=>T.thrown.some(k=>k==='leg'||k==='legL')},
   {id:'block',title:'Block',text:()=>tk('He is throwing now. Hold RT to block. Block just as a shot lands to parry it.','He is throwing now. Hold F to block. Block just as a shot lands to parry it.','He is throwing now. Hold BLOCK. Block just as a shot lands to parry it.')+' Block 3 shots.',
    need:3,count:T=>T.blocks,done:T=>T.blocks>=3,ai:true},
   {id:'dodge',title:'Dodge',text:()=>tk('Flick the RIGHT STICK to slip or duck his punches.','Press Shift to duck. Hold W or S with it to slip to the side.','Tap DODGE to duck. Hold the move pad up or down with it to slip.')+' Dodge twice.',
@@ -5052,9 +5076,9 @@ function showPadControls(fromPause){
 }
 const KEYSHEET=[
  ['Punches',[['Jab','J'],['Cross','K'],['Left hook','U'],['Right hook','8'],['Overhand','Y'],['Left uppercut','P'],['Right uppercut','I'],['Left body shot','1'],['Right body shot','L'],['Left body hook','2'],['Right body hook','3'],['Left elbow',','],['Right elbow','O'],['Superman punch','T']]],
- ['Kicks & knees',[['Left leg kick','Q'],['Right leg kick','Space'],['Left head kick','Z'],['Right head kick','M'],['Left body kick','X'],['Right body kick','N'],['Teep','B'],['Knee','R'],['Flying knee','V'],['Spinning heel kick','G'],['Spinning side kick (body)','H'],['Spinning side kick (head)','.']]],
+ ['Kicks & knees',[['Left leg kick','Q'],['Right leg kick','/'],['Left head kick','Z'],['Right head kick','M'],['Left body kick','X'],['Right body kick','N'],['Teep','B'],['Knee','R'],['Flying knee','V'],['Spinning heel kick','G'],['Spinning side kick (body)','H'],['Spinning side kick (head)','.']]],
  ['Grappling',[['Clinch','5'],['Takedown','6'],['Sprawl (stop a takedown)','Block low: F + S, or C'],['Break his clinch','Hold away from him'],['On the mat: transitions','W A S D or arrows'],['On the mat: submissions','Hold Shift + W A S D']]],
- ['Defence & movement',[['Move','W A S D / arrows'],['Block','F'],['Low block (checks kicks, sprawls)','F + S, or C'],['Dodge','Shift (hold W or S to slip)'],['Get up when down','Tap any strike']]]
+ ['Defence & movement',[['Move','W A S D / arrows'],['Block','Space or F'],['Low block (checks kicks, sprawls)','F + S, or C'],['Dodge','Shift (hold W or S to slip)'],['Get up when down','Tap any strike']]]
 ];
 function showKeyControls(fromPause){
   ov.innerHTML='<div class="card padsheet"><h3>Keyboard</h3><div class="pcols">'+KEYSHEET.map(([h,rows])=>'<div><h3>'+h+'</h3><table>'+rows.map(([a,b])=>'<tr><td>'+a+'</td><td class="pk">'+b+'</td></tr>').join('')+'</table></div>').join('')+'</div>'+
@@ -5068,7 +5092,7 @@ function showHow(){
     '<li><b>On the mat</b></li><li>Drop him and tap a strike for ground and pound. If you are down, hold Block and tap strikes to scramble up.</li>'+
     '<li><b>Combos</b></li><li>Alternate hands for fast combos. Same hand or same leg twice needs a reset, and after four shots you reset your feet.</li>'+
     '<li><b>Controller</b></li><li>Left stick moves. X jab, Y cross, A teep, B leg kick. LB: hook, uppercut, Superman, head kick. RB: body, knee, body kick. LT: elbow, overhand, spinning kicks. RT blocks, right stick dodges, Start pauses.</li>'+
-    '<li><b>Keyboard</b></li><li>W A S D move, F block, Shift dodge, J K U I L Y O punches, T Superman, R knee, Space leg kick, N body kick, M head kick, B teep, H spinning back kick, G spinning heel kick.</li>'+
+    '<li><b>Keyboard</b></li><li>W A S D move, Space (or F) block, Shift dodge, J K U I L Y O punches, T Superman, R knee, / leg kick, N body kick, M head kick, B teep, H spinning back kick, G spinning heel kick.</li>'+
     '</ul><div class="row"><button class="btn" id="hback" type="button">Back</button></div></div>';
   $('hback').onclick=showMenu;
 }
