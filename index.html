@@ -146,6 +146,7 @@ td{font-size:18px}
 .logo{font:32px var(--display);text-align:center;color:var(--chalk);text-shadow:4px 4px 0 #000;margin-top:6px}
 .logo em{font-style:normal;color:var(--gold)}
 .tag{font:9px var(--display);text-align:center;color:var(--red);margin-top:-4px}
+.card .ver{margin:0;text-align:right;font:8px var(--display);letter-spacing:.14em;color:var(--dim);opacity:.75}
 .center{text-align:center;max-width:none}
 .card.menu.narrow{grid-template-columns:1fr!important}
 .mbtns{display:grid;gap:9px;grid-template-columns:1fr 1fr}
@@ -319,6 +320,9 @@ const pick=a=>a[Math.floor(Math.random()*a.length)];
 const $=id=>document.getElementById(id);
 const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBtn=$('mute');
 
+
+/* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
+const VER='v0.5 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -4768,7 +4772,7 @@ function showMenu(){
     '<button class="btn ghost" id="mquick" type="button">Quick fight</button>'+'<button class="btn ghost" id="mvs" type="button">Versus (2 players)</button><button class="btn ghost" id="mnet" type="button">Online (play a friend)</button>'+
     '<button class="btn ghost" id="mhow" type="button">Controls</button>'+(tutDone()?'<button class="btn ghost" id="mtut" type="button">Tutorial</button>':'')+
     '<button class="btn ghost" id="mset" type="button">Settings</button><button class="btn ghost" id="mcred" type="button">Credits</button>'+
-    (gym?'<button class="btn ghost" id="mnewg" type="button">New gym</button>':'')+'</div></div>';
+    (gym?'<button class="btn ghost" id="mnewg" type="button">New gym</button>':'')+'</div><p class="ver">'+VER+'</p></div>';
   hideHUD();
   $('mgym').onclick=()=>{ audioInit(); showGym(); };
   $('mcar').onclick=()=>{ audioInit(); showCareer(); };
