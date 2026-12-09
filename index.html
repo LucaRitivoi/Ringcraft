@@ -322,7 +322,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.94 · 9 Dec 2026';
+const VER='v0.95 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -4274,6 +4274,11 @@ function carResult(win,how,rd){
   if(oid&&!c.pool[oid]){ c.recs[oid]=c.recs[oid]||{w:0,l:0}; if(win) c.recs[oid].l++; else c.recs[oid].w++; }
   else if(c.pool[oid]){ if(win) c.pool[oid].rec[1]++; else c.pool[oid].rec[0]++; }
   c.pts+=1+(win&&finish?1:0)+(win&&o.title?2:0);
+  /* purse: the show pays by organisation, a win pays in full, and a bigger fan base sells more tickets */
+  const purseBase=o.org==='RFC'?(o.title?60000:26000):o.org==='IC'?8000:4000;
+  const earn=Math.round(purseBase*(win?1:.45)*(1+(c.fans||0)/200));
+  c.cash=(c.cash||0)+earn;
+  c.fans=Math.max(0,(c.fans||0)+(win?(finish?4:2)+(o.title?8:0):-1));
   const res=(win?'W':'L')+' '+(finish?how+' R'+rd:(D?D.how:'decision'));
   c.history.unshift({opp:cSpec(oid).full,org:o.org,win,how,rd,title:!!o.title}); c.history.length=Math.min(c.history.length,14);
   let note='';
@@ -4314,8 +4319,23 @@ function carResult(win,how,rd){
   c.camp='balanced'; c.next=null; c.wear=0;
   if(Math.random()<.55) c.ev=Math.floor(Math.random()*EVENTS.length);     // something happens between fights
   saveCar();
-  return note+' ('+res+')';
+  return note+' ('+res+') · '+money(earn);
 }
+/* ---------- HALL OF FAME: every career you end is kept here, with its record, belts and earnings ---------- */
+const HOF_KEY='ringcraft.hof';
+let HOF=[]; try{ HOF=JSON.parse(localStorage.getItem(HOF_KEY)||'[]')||[]; }catch(e){ HOF=[]; }
+function saveHOF(){ try{ localStorage.setItem(HOF_KEY,JSON.stringify(HOF)); }catch(e){} }
+function retireToHOF(c){
+  HOF.unshift({name:c.name,nick:c.nick||'',div:c.div,w:c.w,l:c.l,ko:c.ko||0,sub:c.sub||0,cash:Math.round(c.cash||0),fans:c.fans||0,belts:(c.rfc&&c.rfc.belts)||0,defs:(c.rfc&&c.rfc.defenses)||0,age:carAge()});
+  HOF.length=Math.min(HOF.length,60); saveHOF();
+}
+function showHOF(){
+  ov.innerHTML='<div class="card narrow"><h3>Hall of fame</h3><h2>Legends</h2>'+
+    (HOF.length?'<div class="glist">'+HOF.map(h=>'<div class="gcard"><div class="gtop"><span class="ovr">'+h.w+'-'+h.l+'</span><div><b>'+esc(h.name)+'</b><br><span class="dim">'+(h.nick?'“'+esc(h.nick)+'” · ':'')+esc(divOf(h.div).name)+' · retired at '+h.age+'</span></div></div><div class="gmid"><span>'+h.ko+' KO</span><span>'+h.sub+' SUB</span><span>'+money(h.cash)+' earned</span><span>'+(h.belts?'CHAMPION':'no belt')+'</span></div></div>').join('')+'</div>':'<p class="dim">Nobody yet. Retire a career and its record lives here.</p>')+
+    '<div class="row"><button class="btn" id="hback" type="button">Back</button></div></div>';
+  hideHUD(); game.state='menu'; $('hback').onclick=showMenu;
+}
+
 /* ----- screens ----- */
 function showCareer(note){
   if(!CAR){ showCarCreate(); return; }
@@ -4328,7 +4348,7 @@ function showCareer(note){
   const ev=c.ev!=null&&EVENTS[c.ev]?(()=>{ const e=EVENTS[c.ev]; return '<h3>Between fights</h3><div class="quote"><p><b>'+esc(e.t)+'.</b> '+esc(e.q)+'</p></div><div class="row">'+e.opts.map((o2,i)=>'<button class="btn'+(i?' ghost':'')+'" data-ev="'+i+'" type="button">'+esc(o2.label)+'</button>').join('')+'</div>'; })():'';
   ov.innerHTML='<div class="card menu gym"><div class="col">'+
     '<h3>Career · '+d.name+'</h3><h2>'+esc(c.name)+'</h2>'+(c.nick?'<div class="nick">“'+esc(c.nick)+'”</div>':'')+
-    '<p>'+c.w+'-'+c.l+' · '+c.ko+' KO/TKO · '+c.sub+' SUB · '+esc(STYLES[c.style].name)+' · Age '+carAge()+' · '+(c.fans||0)+' fans'+(c.rfc.defenses?' · '+c.rfc.defenses+' title defence'+(c.rfc.defenses>1?'s':''):'')+'</p><p><b>'+stageTxt+'</b>'+(c.rfc.belts?' <span class="belt">Champion</span>':'')+'</p>'+
+    '<p>'+c.w+'-'+c.l+' · '+c.ko+' KO/TKO · '+c.sub+' SUB · '+esc(STYLES[c.style].name)+' · Age '+carAge()+' · '+(c.fans||0)+' fans · '+money(c.cash||0)+' earned'+(c.rfc.defenses?' · '+c.rfc.defenses+' title defence'+(c.rfc.defenses>1?'s':''):'')+'</p><p><b>'+stageTxt+'</b>'+(c.rfc.belts?' <span class="belt">Champion</span>':'')+'</p>'+
     (note?'<div class="quote"><p>'+esc(note)+'</p></div>':'')+meter+ev+
     '<h3>Next fight · '+ORG[o.org].name+(o.title?' · TITLE FIGHT':'')+' · '+o.rounds+' rounds</h3>'+
     fighterBtn(e,(oRank>=0?rk(oRank)+' · ':'')+e.styleName,'next')+'<p class="dim">'+esc(o.why||'')+'</p>'+(e.sig?'<p class="dim">Watch for: '+esc(e.sig.name)+'.</p>':'')+((c.rivals||{})[o.id]?'<p class="dim">Head to head: '+c.rivals[o.id].w+'-'+c.rivals[o.id].l+'</p>':'')+
@@ -4350,7 +4370,7 @@ function showCareer(note){
   if($('kno')) $('kno').onclick=()=>{ c.declined=true; c.recent.unshift(o.id); c.recent.length=Math.min(c.recent.length,4); carOffer(true); showCareer('Your manager makes some calls. New opponent below.'); };
   $('kmenu').onclick=showMenu;
   $('kret').onclick=()=>{ ov.innerHTML='<div class="card narrow"><h3>Retire</h3><h2>Hang up the gloves?</h2><p>'+esc(c.name)+' ('+c.w+'-'+c.l+') retires for good.</p><div class="row"><button class="btn" id="yes" type="button">Retire</button><button class="btn ghost" id="no" type="button">Keep fighting</button></div></div>';
-    $('yes').onclick=()=>{ CAR=null; try{ localStorage.removeItem('ringcraft.career2'); }catch(e){} showCarCreate(); }; $('no').onclick=()=>showCareer(); };
+    $('yes').onclick=()=>{ retireToHOF(c); CAR=null; try{ localStorage.removeItem('ringcraft.career2'); }catch(e){} showHOF(); }; $('no').onclick=()=>showCareer(); };
   setTimeout(()=>{ const b=$('kgo'); if(b) b.focus(); },0);
 }
 /* a between-fights dilemma: your answer moves fans, points and how banged up you go in */
@@ -4904,7 +4924,7 @@ function showMenu(){
   ov.innerHTML='<div class="card menu narrow"><div class="logo">RING<em>CRAFT</em></div><p class="tag">RETRO MMA · RUN A FIGHT GYM</p>'+
     (gym?'<p class="dim center">'+esc(gym.name)+' · Season '+gym.season+' · '+money(gym.money)+'</p>':'')+
     (tutDone()?'':'<p class="center"><b>New here?</b> The tutorial teaches the controls in about two minutes.</p>')+'<div class="mbtns">'+(tutDone()?'':'<button class="btn" id="mtut" type="button">Tutorial</button>')+'<button class="btn'+(tutDone()?'':' ghost')+'" id="mcar" type="button">'+(CAR?'Continue career':'Career')+'</button><button class="btn ghost" id="mgym" type="button">'+(gym?'Continue gym':'Gym mode')+'</button>'+
-    '<button class="btn ghost" id="mquick" type="button">Quick fight</button>'+'<button class="btn ghost" id="mvs" type="button">Versus (2 players)</button><button class="btn ghost" id="mnet" type="button">Online (play a friend)</button>'+
+    '<button class="btn ghost" id="mquick" type="button">Quick fight</button>'+(HOF.length?'<button class="btn ghost" id="mhof" type="button">Hall of fame</button>':'')+'<button class="btn ghost" id="mvs" type="button">Versus (2 players)</button><button class="btn ghost" id="mnet" type="button">Online (play a friend)</button>'+
     '<button class="btn ghost" id="mhow" type="button">Controls</button>'+(tutDone()?'<button class="btn ghost" id="mtut" type="button">Tutorial</button>':'')+
     '<button class="btn ghost" id="mset" type="button">Settings</button><button class="btn ghost" id="mcred" type="button">Credits</button>'+
     (gym?'<button class="btn ghost" id="mnewg" type="button">New gym</button>':'')+'</div><p class="ver">'+VER+'</p></div>';
@@ -4912,6 +4932,7 @@ function showMenu(){
   $('mgym').onclick=()=>{ audioInit(); showGym(); };
   $('mcar').onclick=()=>{ audioInit(); showCareer(); };
   $('mquick').onclick=()=>{ audioInit(); QF.p=null; showQuick(); };
+  if($('mhof')) $('mhof').onclick=()=>{ audioInit(); showHOF(); };
   $('mvs').onclick=()=>{ audioInit(); showVersus(); };
   $('mtut').onclick=()=>startTutorial();
   $('mnet').onclick=()=>{ audioInit(); showOnline(); };
@@ -5053,7 +5074,7 @@ function frame(now){
 applySize(); makeFighters(); showMenu();
 if(!gl){ ov.innerHTML='<div class="card narrow"><h2>No 3D graphics</h2><p>This browser did not provide WebGL, so the fight cannot be drawn. Try Chrome or Safari.</p></div>'; }
 else requestAnimationFrame(frame);
-if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,VOICE,comm,say,vClear,VCLOUD};
+if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,VOICE,comm,say,vClear,VCLOUD};
 
 /* ---------- grappling help: shown once the first time each thing happens, and any time from the pause menu ---------- */
 let TIPS={}; try{ TIPS=JSON.parse(localStorage.getItem('ringcraft.tips')||'{}')||{}; }catch(e){}
