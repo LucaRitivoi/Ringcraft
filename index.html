@@ -133,6 +133,8 @@ h3{font-family:var(--display);font-size:9px;letter-spacing:.06em;line-height:1.6
 p,.how,.fld input,td{font-family:var(--body);font-size:20px;line-height:1.1}
 .btn{font-family:var(--display);font-size:11px;letter-spacing:.02em;padding:11px 14px;min-height:40px;border-radius:0;box-shadow:3px 3px 0 #000;border:2px solid #000}
 .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+.tab:active,.fbtn:active{transform:translate(1px,1px)}
+.fld input[type=range]{padding:0;height:26px;accent-color:#f4c25b}
 .btn.ghost{border:2px solid var(--chalk);box-shadow:3px 3px 0 #000}
 .btn.sm{font-size:8px;padding:7px 9px;min-height:30px}
 .tab{font-family:var(--display);font-size:8px;border-radius:0}
@@ -322,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.95 · 9 Dec 2026';
+const VER='v0.96 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -413,6 +415,11 @@ function popup(p,txt,col){ if(TUT&&(txt==='BLOCKED'||txt==='PARRY')) TUT.blocks+
    crowd    -> a looping bed of murmuring voices + one-shot reactions (ooh, roar, applause, boos, whistles)
    music    -> a small chiptune sequencer that plays in the menus and fades out when a fight starts */
 let AC=null, master=null, comp=null, sfxG=null, musG=null, crowdBus=null, bedG=null, bedLP=null, revIn=null, noiseBuf=null, muted=false, musicOn=true;
+/* volume: one slider for everything, one for the effects (hits, crowd, menu clicks) */
+let volM=1, volS=1;
+try{ const v=JSON.parse(localStorage.getItem('ringcraft.vol')||'null'); if(v){ volM=clamp(+v.m||0,0,1); volS=clamp(+v.s||0,0,1); } }catch(e){}
+function saveVol(){ try{ localStorage.setItem('ringcraft.vol',JSON.stringify({m:volM,s:volS})); }catch(e){} }
+function applyVol(){ if(!AC) return; const t=AC.currentTime; if(master) master.gain.setTargetAtTime(muted?0:volM,t,.03); if(sfxG) sfxG.gain.setTargetAtTime(volS,t,.03); if(crowdBus) crowdBus.gain.setTargetAtTime(volS,t,.03); }
 try{ musicOn=localStorage.getItem('ringcraft.music')!=='0'; }catch(e){}
 const SB={hitHead:[],hitBody:[],kick:[],kickHead:[],block:[],thud:[],exhale:[]}, CB={};
 function audioInit(){
@@ -429,6 +436,7 @@ function audioInit(){
     sfxG=AC.createGain(); sfxG.gain.value=1; sfxG.connect(master); const sSend=AC.createGain(); sSend.gain.value=.22; sfxG.connect(sSend); sSend.connect(revIn);
     crowdBus=AC.createGain(); crowdBus.gain.value=0; crowdBus.connect(master); const cSend=AC.createGain(); cSend.gain.value=.3; crowdBus.connect(cSend); cSend.connect(revIn);
     musG=AC.createGain(); musG.gain.value=0; musG.connect(master);
+    applyVol();
     makeSfx(); makeCrowd(); setTimeout(()=>{ try{ vLoadAll(); }catch(e){} },300);                       // the crowd takes a moment to build, so do it after the first frame
     setInterval(audioTick,30);
   }catch(e){ console.error(e); AC=null; }
@@ -655,7 +663,7 @@ const sfx={
   crowd(){},
   react, whistle
 };
-function setMuted(m){ muted=m; if(master) master.gain.setTargetAtTime(muted?0:1,AC.currentTime,.03); muteBtn.style.opacity=muted?.45:1; muteBtn.textContent=muted?'OFF':'SFX'; }
+function setMuted(m){ muted=m; if(master) master.gain.setTargetAtTime(muted?0:volM,AC.currentTime,.03); muteBtn.style.opacity=muted?.45:1; muteBtn.textContent=muted?'OFF':'SFX'; }
 muteBtn.addEventListener('click',()=>setMuted(!muted));
 function setMusic(on){ musicOn=on; try{ localStorage.setItem('ringcraft.music',on?'1':'0'); }catch(e){} }
 
@@ -2027,6 +2035,17 @@ function aiThink(f,dt,t){
   }
   if(f.hitT>.55&&!AI.hitRoll){ AI.hitRoll=true; if(Math.random()<.3+AI.react*.6){ AI.dodge='block'; AI.dodgeDelay=0; AI.dodgeT=.7; AI.combo.length=0; } }
   if(f.hitT<=0) AI.hitRoll=false;
+  /* anti-spam: a man who throws the same shot three times gets read. The computer ducks or checks it, then fires back. */
+  if(o.strike&&o.strike.id!==AI.seenK){
+    AI.seenK=o.strike.id; (AI.pSeq||(AI.pSeq=[])).push(o.strike.key); if(AI.pSeq.length>4) AI.pSeq.shift();
+    const q=AI.pSeq, n=q.length;
+    if(n>=3&&q[n-1]===q[n-2]&&q[n-2]===q[n-3]&&f.state==='idle'&&f.stun<=0&&f.recover<=0&&Math.random()<.45+AI.skill*.4){
+      const k=q[n-1], foot=/^(leg|hkick|bkick|teep|shk|sbk|fknee|knee)/.test(k), body=/^(body|bhook|bkick)/.test(k);
+      AI.dodge=foot?'check':body?'block':'duck'; AI.dodgeDelay=rnd(.04,.16); AI.dodgeT=.9; AI.combo.length=0;
+      if(Math.random()<.5+AI.skill*.3) AI.combo=pick([['cross'],['hook'],['jab','cross'],['upper']]).slice();
+      AI.pSeq=[];
+    }
+  }
   if(f.cWin>0&&f.state==='idle'&&f.recover<=0&&f.stun<=0&&!AI.combo.length&&Math.random()<(.5+AI.skill*.4)*dt*12&&inRange(f,'cross')){ AI.combo=pick([['cross'],['jab','cross'],['hook'],['cross','hook']]).slice(); f.cWin=0; }
   // hurt: shell up whenever something is coming (unless the guard is about to give)
   if(f.wob>.3&&f.guard>25&&o.strike&&o.strike.phase!=='ret'&&f.state==='idle'&&Math.random()<.65+AI.skill*.3){ AI.dodge='block'; AI.dodgeDelay=0; AI.dodgeT=Math.max(AI.dodgeT,.35); }
@@ -4041,6 +4060,12 @@ function showGym(note){
   $('gnight').onclick=()=>{ audioInit(); if(anyBooked) showNight(); else advanceWeek([]); };
   $('gfa').onclick=showFA; $('gfac').onclick=showFac; $('grank').onclick=()=>showRanks(gym.roster[0]?gym.roster[0].div:'lw'); $('gnews').onclick=showNews; $('gmenu').onclick=showMenu;
 }
+function showGymOver(){
+  ov.innerHTML='<div class="card narrow"><h3>Game over</h3><h2>The gym is broke</h2><p>'+esc(gym.name)+' ran out of money in season '+gym.season+'. Record: '+gym.wins+'-'+gym.losses+'.</p><p class="dim">A gym needs money for the rent, the coaches and the fighters. Book fights, win purses, and keep the upkeep low.</p><div class="row"><button class="btn" id="grestart" type="button">Start a new gym</button><button class="btn ghost" id="gmenu2" type="button">Main menu</button></div></div>';
+  hideHUD(); game.state='menu';
+  $('grestart').onclick=()=>{ gym=null; try{ localStorage.removeItem(GYM_KEY); }catch(e){} showGymNew(); };
+  $('gmenu2').onclick=showMenu;
+}
 function showGymNew(){
   ov.innerHTML=`<div class="card narrow"><h3>GYM MODE</h3><h2>Open your gym</h2>
     <p>You run a fight team. Sign fighters, book their fights, play the big ones yourself, and build a gym that holds belts in every division.</p>
@@ -4135,6 +4160,7 @@ function advanceWeek(results){
   if(Math.random()<.5){ gym.fa.splice(Math.floor(Math.random()*gym.fa.length),1); refillFA(6); }
   let note=results.length?results.map(r=>r.line).join(' '):'A quiet week of training.';
   if(gym.money<0) note+=' The gym is in debt: win fights or release fighters!';
+  if(gym.money<-25000){ saveGym(); showGymOver(); return; }        // the bank takes the gym
   gym.week++;
   if(gym.week>SEASON_WEEKS){ note=endSeason()+' '+note; }
   saveGym(); showGym(note);
@@ -4217,7 +4243,7 @@ function carNew(){
   const c=CC2;
   CAR={v:2,name:(c.name.trim()||'The Prospect').slice(0,22),nick:c.nick.trim().slice(0,18),div:c.div,style:c.style,skin:c.skin,hair:c.hair,beard:c.beard,bald:c.bald,tr:c.tr,
     ups:{},pts:2,w:0,l:0,ko:0,sub:0,stage:'PG',age:24,camp:'balanced',campK:'normal',fans:0,cash:0,ev:null,wear:0,rivals:{},icPts:0,icStreak:0,pgTries:0,recent:[],recs:{},history:[],pool:{},next:null,fights:0,news:[],
-    rfc:{ladder:ROSTER[c.div].map(f=>f.id),unr:[],wins:0,streak:0,lstreak:0,finStreak:0,titleCd:0,defenses:0,lastWin:false,lastFinish:false,rematchOk:null,belts:0}};
+    rfc:{ladder:ROSTER[c.div].map(f=>f.id),unr:[],wins:0,streak:0,lstreak:0,finStreak:0,titleCd:0,defenses:0,lastWin:false,lastFinish:false,rematchOk:null,belts:0,divBelts:[]}};
   CAR.rfc.unr=genPool(c.div,14,.9,.96,'RFC',.5,.6);
   CAR.ic=genPool(c.div,10,.8,.9,'IC',.38,.52);
   carNews('You sign with a management team. They got you a spot on The Proving Ground: finish your man in the first round and Ringcraft FC signs you on the spot.');
@@ -4297,7 +4323,9 @@ function carResult(win,how,rd){
     if(win){ R.wins++; R.streak++; R.lstreak=0; R.finStreak=finish?R.finStreak+1:0; if(R.titleCd>0) R.titleCd--; } else { R.streak=0; R.lstreak++; R.finStreak=0; }
     R.rematchOk=null;
     if(o.title){
-      if(win){ if(me===0){ R.defenses++; note='Title defended'+(R.defenses>1?' ('+R.defenses+' defences)':'')+'.'; } else { placeYou(0); R.belts++; R.defenses=0; note='AND NEW! You are the Ringcraft FC '+divOf(c.div).name+' champion!'; carNews(c.name+' wins the '+divOf(c.div).name+' title.'); } }
+      if(win){ if(me===0){ R.defenses++; note='Title defended'+(R.defenses>1?' ('+R.defenses+' defences)':'')+'.'; } else { placeYou(0); R.belts++; R.defenses=0; note='AND NEW! You are the Ringcraft FC '+divOf(c.div).name+' champion!'; carNews(c.name+' wins the '+divOf(c.div).name+' title.');
+        R.divBelts=R.divBelts||[]; if(!R.divBelts.includes(c.div)) R.divBelts.push(c.div);
+        if(R.divBelts.length>=DIVS.length&&!c.undisputed){ c.undisputed=1; c.victory=1; } } }
       else if(me===0){ L.splice(L.indexOf(oid),1); L.splice(0,0,oid); placeYou(Math.min(15,finish?2:1)); R.titleCd=2; if(split) R.rematchOk=oid; note='You lose the belt to '+cSpec(oid).full+'. '+(split?'It was close enough that a rematch could be next.':'You will need wins before another shot.'); }
       else { R.titleCd=2; if(me>0&&finish) placeYou(Math.min(15,me+1)); note='Came up short in the title fight. No immediate rematch: you will need two wins to earn another shot.'; }
     } else if(win){
@@ -4337,8 +4365,17 @@ function showHOF(){
 }
 
 /* ----- screens ----- */
+/* the end of the road: a belt in every division */
+function showVictory(){
+  const c=CAR; if(!c) return;
+  ov.innerHTML='<div class="card narrow"><h3>Undisputed</h3><h2>Six belts</h2><p>'+esc(c.name)+' has held the title in every division: '+c.rfc.divBelts.map(d=>divOf(d).name).join(', ')+'.</p><p>'+c.w+'-'+c.l+' · '+c.ko+' KO · '+c.sub+' SUB · '+money(c.cash||0)+' earned · '+(c.fans||0)+' fans</p><p class="dim">That is the whole game. Keep going for title defences, or retire and put the career in the hall of fame.</p><div class="row"><button class="btn" id="vkeep" type="button">Keep fighting</button><button class="btn ghost" id="vret" type="button">Retire</button></div></div>';
+  hideHUD(); game.state='menu';
+  $('vkeep').onclick=()=>showCareer('Undisputed. Now defend them all.');
+  $('vret').onclick=()=>{ retireToHOF(c); CAR=null; try{ localStorage.removeItem('ringcraft.career2'); }catch(e){} showHOF(); };
+}
 function showCareer(note){
   if(!CAR){ showCarCreate(); return; }
+  if(CAR.victory){ CAR.victory=0; saveCar(); showVictory(); return; }
   const c=CAR, o=carOffer(), e=cSpec(o.id), me=youSpec(), L=c.rfc.ladder, myRank=L.indexOf('you'), d=divOf(c.div);
   const stageTxt=c.stage==='RFC'?'Ringcraft FC · '+(myRank<0?'Unranked':rk(myRank)):c.stage==='PG'?'The Proving Ground':'Iron Circuit · regional';
   const oRank=o.org==='RFC'?L.indexOf(o.id):-1;
@@ -4346,6 +4383,7 @@ function showCareer(note){
   const upg=c.pts>0?'<h3>Training camp · '+c.pts+' point'+(c.pts>1?'s':'')+'</h3><div class="upg">'+UPG2.map(([k,l,t])=>'<button type="button" class="fbtn" data-up="'+k+'"'+((c.ups[k]||0)>=10?' disabled':'')+'><span class="fn">'+l+' '+'▮'.repeat(c.ups[k]||0)+'</span><span class="fs">'+t+'</span></button>').join('')+'</div>':'';
   const rows=c.stage==='RFC'?L.map((id,k)=>{ const s=cSpec(id); return '<tr class="'+(id==='you'?'me':id===o.id?'next':'')+'"><td>'+rk(k)+'</td><td>'+esc(s.full)+'</td><td>'+esc(s.styleName)+'</td><td>'+s.rec[0]+'-'+s.rec[1]+'</td></tr>'; }).join(''):'';
   const ev=c.ev!=null&&EVENTS[c.ev]?(()=>{ const e=EVENTS[c.ev]; return '<h3>Between fights</h3><div class="quote"><p><b>'+esc(e.t)+'.</b> '+esc(e.q)+'</p></div><div class="row">'+e.opts.map((o2,i)=>'<button class="btn'+(i?' ghost':'')+'" data-ev="'+i+'" type="button">'+esc(o2.label)+'</button>').join('')+'</div>'; })():'';
+  const di=DIVS.findIndex(x=>x.id===c.div), upBtn=(myRank===0&&di>=0&&di<DIVS.length-1)?'<button class="btn ghost" id="kup" type="button">Move up to '+DIVS[di+1].name+'</button>':'';
   ov.innerHTML='<div class="card menu gym"><div class="col">'+
     '<h3>Career · '+d.name+'</h3><h2>'+esc(c.name)+'</h2>'+(c.nick?'<div class="nick">“'+esc(c.nick)+'”</div>':'')+
     '<p>'+c.w+'-'+c.l+' · '+c.ko+' KO/TKO · '+c.sub+' SUB · '+esc(STYLES[c.style].name)+' · Age '+carAge()+' · '+(c.fans||0)+' fans · '+money(c.cash||0)+' earned'+(c.rfc.defenses?' · '+c.rfc.defenses+' title defence'+(c.rfc.defenses>1?'s':''):'')+'</p><p><b>'+stageTxt+'</b>'+(c.rfc.belts?' <span class="belt">Champion</span>':'')+'</p>'+
@@ -4354,7 +4392,7 @@ function showCareer(note){
     fighterBtn(e,(oRank>=0?rk(oRank)+' · ':'')+e.styleName,'next')+'<p class="dim">'+esc(o.why||'')+'</p>'+(e.sig?'<p class="dim">Watch for: '+esc(e.sig.name)+'.</p>':'')+((c.rivals||{})[o.id]?'<p class="dim">Head to head: '+c.rivals[o.id].w+'-'+c.rivals[o.id].l+'</p>':'')+
     '<h3>Fight camp</h3><div class="tabs camps">'+Object.keys(CAMPS).map(k=>'<button type="button" class="tab'+((c.camp||'balanced')===k?' on':'')+'" data-camp="'+k+'">'+CAMPS[k].name+'</button>').join('')+'</div><p class="dim">'+CAMPS[c.camp||'balanced'].txt+'</p>'+
     '<div class="tabs camps">'+Object.keys(CAMPK).map(k=>'<button type="button" class="tab'+((c.campK||'normal')===k?' on':'')+'" data-campk="'+k+'">'+CAMPK[k].name+'</button>').join('')+'</div><p class="dim">'+CAMPK[c.campK||'normal'].txt+'</p>'+
-    '<div class="row"><button class="btn" id="kgo" type="button">To the fight</button>'+(o.org!=='PG'&&!o.title&&!c.declined?'<button class="btn ghost" id="kno" type="button">Ask for someone else</button>':'')+'</div>'+
+    '<div class="row"><button class="btn" id="kgo" type="button">To the fight</button>'+(o.org!=='PG'&&!o.title&&!c.declined?'<button class="btn ghost" id="kno" type="button">Ask for someone else</button>':'')+upBtn+'</div>'+
     upg+'<div class="row"><button class="btn ghost" id="kmenu" type="button">Main menu</button><button class="btn ghost" id="kret" type="button">Retire</button></div></div>'+
     '<div class="col">'+(rows?'<h3>Ringcraft FC '+d.name+' rankings</h3><table class="rank"><tr><th>Rank</th><th>Fighter</th><th>Style</th><th>Rec</th></tr>'+rows+'</table>':'<h3>The road</h3><p>Iron Circuit &rarr; The Proving Ground &rarr; Ringcraft FC. A first-round finish on The Proving Ground earns a contract on the spot. Otherwise, decisive wins on the Iron Circuit earn a call-up.</p>')+
     (c.history.length?'<h3>Fight history</h3><table class="hist">'+c.history.slice(0,8).map(h=>'<tr><td class="'+(h.win?'w':'l')+'">'+(h.win?'W':'L')+'</td><td>'+esc(h.opp)+'</td><td>'+ORG[h.org].short+'</td><td>'+(h.how==='decision'?'Dec':h.how+' R'+h.rd)+'</td></tr>').join('')+'</table>':'')+
@@ -4367,6 +4405,13 @@ function showCareer(note){
   for(const b of ov.querySelectorAll('[data-up]')) b.onclick=()=>{ const k=b.dataset.up; if(c.pts>0&&(c.ups[k]||0)<10){ c.ups[k]=(c.ups[k]||0)+1; c.pts--; saveCar(); showCareer(note); } };
   const go=()=>{ audioInit(); c.declined=false; saveCar(); showTape(carMatch(),()=>showCareer()); };
   $('kgo').onclick=go; const nx=ov.querySelector('.fbtn.next'); if(nx) nx.onclick=go;
+  if($('kup')) $('kup').onclick=()=>{                       // champion: go after the next belt
+    const nd=DIVS[di+1].id, R=c.rfc; c.div=nd;
+    R.ladder=ROSTER[nd].map(f=>f.id); R.ladder.splice(8,0,'you'); R.unr=genPool(nd,14,.9,.96,'RFC',.5,.6);
+    R.wins=0; R.streak=0; R.lstreak=0; R.finStreak=0; R.titleCd=0; R.rematchOk=null; R.defenses=0;
+    c.recent=[]; c.next=null; c.camp='balanced'; c.campK='normal'; saveCar();
+    showCareer('You move up to '+divOf(nd).name+'. New division, new ladder: you start at #8.');
+  };
   if($('kno')) $('kno').onclick=()=>{ c.declined=true; c.recent.unshift(o.id); c.recent.length=Math.min(c.recent.length,4); carOffer(true); showCareer('Your manager makes some calls. New opponent below.'); };
   $('kmenu').onclick=showMenu;
   $('kret').onclick=()=>{ ov.innerHTML='<div class="card narrow"><h3>Retire</h3><h2>Hang up the gloves?</h2><p>'+esc(c.name)+' ('+c.w+'-'+c.l+') retires for good.</p><div class="row"><button class="btn" id="yes" type="button">Retire</button><button class="btn ghost" id="no" type="button">Keep fighting</button></div></div>';
@@ -4682,6 +4727,11 @@ function nLerp(a,b,k){
   return o;
 }
 /* guest: a tap on a mirrored menu button presses it on the host */
+/* every menu button answers with a small click, so nothing feels frozen */
+ov.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('button'); if(!b||b.disabled) return;
+  audioInit(); try{ sfx.react('pop',.18); }catch(err){}
+},true);
 ov.addEventListener('click',e=>{
   if(!NET.on||!NET.g) return; const b=e.target.closest&&e.target.closest('button'); if(!b||!ov.contains(b)) return;
   e.preventDefault(); e.stopPropagation(); if(b.dataset.h) return;
@@ -4939,6 +4989,8 @@ function showMenu(){
   $('mhow').onclick=()=>showPadControls(false);
   $('mset').onclick=()=>{ audioInit(); showSettings(); };
   $('mcred').onclick=()=>showCredits();
+  /* first visit: the tutorial starts by itself, so nobody has to read a file to learn the controls */
+  if(!tutDone()&&!TUT&&!location.hash.includes('dbg')&&!showMenu._auto){ showMenu._auto=1; setTimeout(()=>{ if(!TUT&&!tutDone()){ try{ localStorage.setItem('ringcraft.seen','1'); }catch(e){} startTutorial(); } },700); }
   if($('mnewg')) $('mnewg').onclick=()=>{ ov.innerHTML='<div class="card narrow"><h3>New gym</h3><h2>Close '+esc(gym.name)+'?</h2><p>All your fighters, money and belts will be gone for good.</p><div class="row"><button class="btn" id="yes" type="button">Start over</button><button class="btn ghost" id="no" type="button">Keep it</button></div></div>';
     $('yes').onclick=()=>{ gym=null; try{ localStorage.removeItem(GYM_KEY); }catch(e){} showGymNew(); }; $('no').onclick=showMenu; };
 }
@@ -4948,9 +5000,12 @@ function showSettings(back){
   const row=(id,label)=>'<button class="btn ghost" id="'+id+'" type="button">'+label+'</button>';
   ov.innerHTML='<div class="card narrow"><h3>Settings</h3><h2>Your game</h2><div class="mbtns">'+
     row('sdiff','Difficulty: '+DIFF[diff].name)+row('sspd','Game speed: '+SPEEDS[gspeed].name)+
-    row('ssnd','Sound: '+(muted?'off':'on'))+row('smus','Music: '+(musicOn?'on':'off'))+row('scom','Commentary: '+(commOn?'on':'off')+' · voices')+row('sshow','Walkouts and introductions: '+(showOn?'on':'off'))+
-    row('spad','Controller setup')+row('stips','Show the quick tips again')+'</div>'+
+    row('ssnd','Sound: '+(muted?'off':'on'))+row('smus','Music: '+(musicOn?'on':'off'))+row('scom','Commentary: '+(commOn?'on':'off')+' · voices')+row('sshow','Walkouts: '+(showOn?'on':'off'))+
+    row('spad','Controller setup')+row('stips','Show tips again')+'</div>'+
+    '<label class="fld"><span>Master volume</span><input type="range" id="svm" min="0" max="100" step="5" value="'+Math.round(volM*100)+'"></label>'+
+    '<label class="fld"><span>Effects volume</span><input type="range" id="svs" min="0" max="100" step="5" value="'+Math.round(volS*100)+'"></label>'+
     '<p class="dim">Difficulty only changes the computer. Game speed changes how fast both fighters move; the round clock still reads 5:00.</p>'+
+    '<div class="row"><button class="btn ghost" id="serase" type="button">Erase all progress</button></div>'+
     '<div class="row"><button class="btn" id="sback" type="button">Back</button></div></div>';
   hideHUD(); ov.hidden=false;
   $('sdiff').onclick=()=>{ const k=Object.keys(DIFF); diff=k[(k.indexOf(diff)+1)%k.length]; try{ localStorage.setItem('ringcraft.diff',diff); }catch(e){} $('sdiff').textContent='Difficulty: '+DIFF[diff].name; };
@@ -4958,7 +5013,14 @@ function showSettings(back){
   $('ssnd').onclick=()=>{ muteBtn.click(); $('ssnd').textContent='Sound: '+(muted?'off':'on'); };
   $('smus').onclick=()=>{ audioInit(); setMusic(!musicOn); $('smus').textContent='Music: '+(musicOn?'on':'off'); };
   $('scom').onclick=()=>{ audioInit(); showCommentary(); };
-  $('sshow').onclick=()=>{ setShow(!showOn); $('sshow').textContent='Walkouts and introductions: '+(showOn?'on':'off'); };
+  $('sshow').onclick=()=>{ setShow(!showOn); $('sshow').textContent='Walkouts: '+(showOn?'on':'off'); };
+  $('svm').oninput=e=>{ volM=clamp(+e.target.value/100,0,1); saveVol(); applyVol(); };
+  $('svs').oninput=e=>{ volS=clamp(+e.target.value/100,0,1); saveVol(); applyVol(); };
+  $('serase').onclick=()=>{
+    ov.innerHTML='<div class="card narrow"><h3>Erase all progress</h3><h2>Start from nothing?</h2><p>This deletes your career, your gym, the hall of fame and every setting on this device. It cannot be undone.</p><div class="row"><button class="btn" id="eyes" type="button">Erase everything</button><button class="btn ghost" id="eno" type="button">Keep my game</button></div></div>';
+    $('eno').onclick=()=>showSettings(back);
+    $('eyes').onclick=()=>{ try{ for(const k of Object.keys(localStorage)) if(k.indexOf('ringcraft.')===0) localStorage.removeItem(k); }catch(e){} location.reload(); };
+  };
   $('spad').onclick=()=>showPadSetup(()=>showSettings(back));
   $('stips').onclick=()=>{ TIPS={}; try{ localStorage.removeItem('ringcraft.tips'); localStorage.removeItem('ringcraft.tutDone'); }catch(e){} $('stips').textContent='Tips will show again'; };
   $('sback').onclick=()=>back();
