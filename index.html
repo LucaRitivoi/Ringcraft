@@ -322,13 +322,13 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.5 · 9 Dec 2026';
+const VER='v0.6 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
 const S={
  jab:  {label:'JAB',      limb:'L', zone:'head',wind:.14,ext:.085,hold:.03,ret:.18,reach:112,pw:.52,st:3.5,rk:.9, lean:.06, bulge:0,  pen:.07,rec:.03,lunge:55, ch:[30,-24]},
- cross:{label:'CROSS',    limb:'R', zone:'head',wind:.28,ext:.10, hold:.04,ret:.27,reach:116,pw:1,  st:8,  rk:1.15,lean:.26, bulge:0,  pen:.22,rec:.05,lunge:120,ch:[-4,-14]},
+ cross:{label:'CROSS',    limb:'R', zone:'head',wind:.28,ext:.10, hold:.04,ret:.27,reach:116,pw:1,  st:8,  rk:1.15,lean:.26, bulge:0,  pen:.22,rec:.05,lunge:120,ch:[-18,-26]},
  hook: {label:'HOOK',     limb:'L', zone:'head',wind:.34,ext:.12, hold:.04,ret:.30,reach:100,pw:1.15,st:10, rk:1.4, lean:.2,  bulge:-38,pen:.26,rec:.06,lunge:90, ch:[-14,8]},
  upper:{label:'UPPERCUT', limb:'R', zone:'head',wind:.32,ext:.105,hold:.04,ret:.28,reach:92, pw:1.1,st:9,  rk:1.6, lean:-.04,bulge:22, pen:.24,rec:.06,lunge:60, ch:[16,58],aimDy:28,pierce:.5},
  body: {label:'BODY SHOT',limb:'R', zone:'body',wind:.30,ext:.105,hold:.04,ret:.28,reach:100,pw:.85,st:8,  rk:0,   lean:.2,  bulge:0,  pen:.22,rec:.05,lunge:90, ch:[0,18]},
@@ -340,9 +340,9 @@ const ZR={head:38,body:46,leg:38};
 S.leg.reach=118; S.teep.reach=118;
 for(const k in S){ S[k].wind*=.72; S[k].ret*=.78; S[k].pen*=.7; S[k].rec*=.8; }
 /* responsiveness pass: punches leave the glove almost at once; wind = tiny load, ret = return to guard */
-const FAST={jab:[.04,.06,.06,.12,.02,.05],cross:[.10,.07,.08,.17,.02,.08],hook:[.11,.08,.08,.18,.02,.08],upper:[.10,.075,.08,.17,.02,.08],body:[.09,.075,.08,.17,.02,.08],leg:[.1,.09,.07,.2,.03,.1],teep:[.08,.08,.07,.18,.03,.08]};   // wind / ext / hold / ret: a heavier shot loads longer and stays out on the face longer
+const FAST={jab:[.04,.06,.08,.12,.02,.05],cross:[.10,.07,.10,.17,.02,.08],hook:[.11,.08,.10,.18,.02,.08],upper:[.10,.075,.10,.17,.02,.08],body:[.09,.075,.10,.17,.02,.08],leg:[.1,.09,.09,.2,.03,.1],teep:[.08,.08,.09,.18,.03,.08]};   // wind / ext / hold / ret: a heavier shot loads longer and stays out on the face longer
 for(const k in FAST){ const f=FAST[k], d=S[k]; d.wind=f[0]; d.ext=f[1]; d.hold=f[2]; d.ret=f[3]; d.rec=f[4]; d.pen=f[5]; }
-S.hook.bulge=0; S.hook.ch=[10,-16]; S.hook.arc=.2; S.hook.chLat=.26;
+S.hook.bulge=0; S.hook.ch=[-16,-24]; S.hook.arc=.26; S.hook.chLat=.3;   // the hand loads behind the shoulder, then swings round
 S.leg.arc=.3;
 /* round 3D additions: roundhouse kicks to the body and head, and a short rear elbow for the clinch range */
 S.hkick={label:'HEAD KICK',limb:'FR',zone:'head',wind:.14,ext:.12,hold:.04,ret:.26,reach:152,pw:1.9,st:14,rk:2.3,lean:-.28,bulge:-20,pen:.22,rec:.06,lunge:30,ch:[-36,-44],arc:.45,pierce:.35};
@@ -1240,8 +1240,8 @@ function resolveHit(a,o,s,pos,z){
     const rag=clamp(1+(1-o.hp.head.cur/100)*1.5+o.wob*.9+(o.rock>60?.4:0),1,3.4);
     const lx=a.Rx*side, lz=a.Rz*side, wx=ax*(1-arc*.75)+lx*arc, wz=az*(1-arc*.75)+lz*arc;
     const du2=wx*o.Fx+wz*o.Fz, dv2=wx*o.Rx+wz*o.Rz, K=pw*k*rag;
-    o.hd.vu+=du2*290*SC*K; o.hd.vv+=dv2*350*SC*K; o.hd.vy+=(up?200:arc?-27:16)*SC*K;   // the head travels a few centimetres, not a foot
-    o.leanV-=pw*k*rag*(up?7:5.5*(1-arc*.55));                                       // snapped back by straight shots and uppercuts
+    o.hd.vu+=du2*330*SC*K; o.hd.vv+=dv2*400*SC*K; o.hd.vy+=(up?220:arc?-30:18)*SC*K;   // the head travels a few centimetres, not a foot
+    o.leanV-=pw*k*rag*(up?9:7*(1-arc*.55));                                         // snapped back by straight shots and uppercuts
     o.htwV+=dv2*K*(arc?9:3);                                                         // shoulders turn with a hook
     if(rag>1.6&&!blocked){ o.kx+=wx*pw*rag*.55; o.kz+=wz*pw*rag*.55; }                // badly hurt: the punch moves his whole body
     o.lastBlow={x:wx,z:wz};
@@ -1250,7 +1250,7 @@ function resolveHit(a,o,s,pos,z){
   }else{ o.leanV+=pw*1.2; }                 // leg kick: the knee gives and his weight sinks; the feet stay put
   /* what the whole body takes: a head shot rocks the head and chest (the neck spring below does most of that work),
      a body shot folds the hips and shoves him back, a leg kick only sinks him. A man with a set guard gives less. */
-  const A=pw*(blocked?22:(d.zone==='leg'?48:d.zone==='body'?150:95))*SC*(o.blk>.45?.7:1);
+  const A=pw*(blocked?25:(d.zone==='leg'?55:d.zone==='body'?190:140))*SC*(o.blk>.45?.7:1);
   o.kx+=dx*A; o.kz+=dz*A;
   if(d.push){ o.kx+=ax*d.push*SC; o.kz+=az*d.push*SC; a.kx-=ax*60*SC; a.kz-=az*60*SC; }
   const tip={x:z.x,y:z.y+.35,z:z.z};
@@ -1456,10 +1456,10 @@ function stepFighter(f,dt,t){
   f.gv=lerp(f.gv,gt,1-Math.exp(-dt*12));
   if(f.wob>.25){ f.hd.vv+=Math.sin(t*4.1+f.ph)*f.wob*.9*dt*60*SC*6; f.hd.vy+=Math.cos(t*3.3)*f.wob*.5*dt*60*SC*6; }   // head lolls when he is out on his feet
   const h=f.hd, hk=150-60*f.wob, hd2=2*Math.sqrt(hk)*(.82-.25*f.wob);          // softer, near-critically damped neck: smooth, and floppier when hurt
-  h.vu+=(-h.u*hk-h.vu*hd2)*dt; h.vv+=(-h.v*hk-h.vv*hd2)*dt; h.vy+=(-h.y*hk-h.vy*hd2)*dt; h.u=clamp(h.u+h.vu*dt,-.16,.16); h.v=clamp(h.v+h.vv*dt,-.17,.17); h.y=clamp(h.y+h.vy*dt,-.12,.10);
+  h.vu+=(-h.u*hk-h.vu*hd2)*dt; h.vv+=(-h.v*hk-h.vv*hd2)*dt; h.vy+=(-h.y*hk-h.vy*hd2)*dt; h.u=clamp(h.u+h.vu*dt,-.2,.2); h.v=clamp(h.v+h.vv*dt,-.2,.2); h.y=clamp(h.y+h.vy*dt,-.14,.11);
   f.htwV+=(-f.htw*110-f.htwV*15)*dt; f.htw=clamp(f.htw+f.htwV*dt,-.9,.9);
   let lt=.08;
-  if(f.strike){ const s=f.strike, d=s.def; lt=s.phase==='wind'?.08-d.lean*.45:s.phase==='ret'?.08:.08+d.lean*1.35; }   // the chest drives over the front foot on the way out, and rocks back on the return
+  if(f.strike){ const s=f.strike, d=s.def; lt=s.phase==='wind'?.08-d.lean*.5:s.phase==='ret'?.08:.08+d.lean*2; }   // the chest drives over the front foot on the way out, and rocks back on the return
   f.leanT=lt; f.leanV+=((f.leanT-f.leanA)*110-f.leanV*13)*dt; f.leanA=clamp(f.leanA+f.leanV*dt,-.7,.8);
 }
 /* footwork: feet stay planted on the canvas and step (one at a time, with a little lift) when the body has moved
