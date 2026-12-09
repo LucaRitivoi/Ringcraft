@@ -322,7 +322,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.9 · 9 Dec 2026';
+const VER='v0.91 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1077,7 +1077,7 @@ function basePose(f,t){
      elbow in FRONT of the glove (long arms, hands at the chin), which draws the forearm pointing up and back. These two
      points hold the elbows where a boxer keeps them; buildFighter blends them out as that arm strikes. */
   if(!f.cl&&!(f.cele>.01)&&!(f.shK>.02)){ const elb=(sg,fu,dn,out)=>({x:sh.x+Rc.x*sg*out+Fc.x*fu,y:sh.y-dn,z:sh.z+Rc.z*sg*out+Fc.z*fu});
-    rest.elL=elb(-1,.10,.25,.14); rest.elR=elb(1,.06,.22,.12); }
+    rest.elL=elb(-1,.10,.25,.16); rest.elR=elb(1,.06,.22,.14); rest.sq=.03; }   // .sq: the guard shrugs - the drawn shoulders sit up and out, so the deltoid reads
   return {hip,sh,head,rest,Fc,Rc};
 }
 /* where a downed fighter's head / torso lie (the rig rotates about the feet along the fall direction) */
@@ -2758,8 +2758,8 @@ function buildFighter(f,g,idx){
   const phiH=REST_PHI+(f.phi-REST_PHI)*.45, ch=Math.cos(phiH), sh=Math.sin(phiH);
   const FF=p.F||{x:f.Fx,z:f.Fz}, RR=p.R||{x:f.Rx,z:f.Rz}, Rhx=RR.x*ch-FF.x*sh, Rhz=RR.z*ch-FF.z*sh;
   setP(g.hipC,p.hip.x,p.hip.y,p.hip.z); setP(g.chest,p.sh.x,p.sh.y-.03,p.sh.z);
-  const dS=.2, dH=.1;                          // lead (left) side is -R, rear (right) side is +R
-  setP(g.shL,g.chest.x-Rc.x*dS,g.chest.y,g.chest.z-Rc.z*dS); setP(g.shR,g.chest.x+Rc.x*dS,g.chest.y,g.chest.z+Rc.z*dS);
+  const sq=p.rest.sq||0, dS=.2+sq*.9, dH=.1;   // lead (left) side is -R, rear (right) side is +R
+  setP(g.shL,g.chest.x-Rc.x*dS,g.chest.y+sq,g.chest.z-Rc.z*dS); setP(g.shR,g.chest.x+Rc.x*dS,g.chest.y+sq,g.chest.z+Rc.z*dS);
   setP(g.hipL,g.hipC.x-Rhx*dH,g.hipC.y,g.hipC.z-Rhz*dH);     setP(g.hipR,g.hipC.x+Rhx*dH,g.hipC.y,g.hipC.z+Rhz*dH);
   setP(g.head,p.head.x,p.head.y-.09,p.head.z);
   g.fx=Rhz; g.fz=-Rhx;                           // body forward before any fall rotation = cross(up, hip line)
@@ -2940,7 +2940,7 @@ function drawFighter(f,g){
   const skin=L.skin, far=.8, hurt=clamp((100-f.health)/80,0,1);
   const sk=[skin[0]*(1+.12*hurt),skin[1]*(1-.1*hurt),skin[2]*(1-.12*hurt)];
   const shirt=L.shirt||sk, pants=L.pants;
-  const arm=(s,tone)=>{ const a=P2('sh'+s),e=P2('el'+s),w=P2('wr'+s),hn=P2('hnd'+s); sprCap(a.x,a.y,e.x,e.y,r(.062)*(L.shirt?1.1:1),r(.052)*(L.shirt?1.1:1),shirt,tone); sprCap(e.x,e.y,w.x,w.y,r(.05),r(.04),sk,tone); sprCap(hn.x,hn.y,hn.x,hn.y,r(.07)/(f.bulk||1)*1.05,0,L.glove,tone*1.15); };
+  const arm=(s,tone)=>{ const a=P2('sh'+s),e=P2('el'+s),w=P2('wr'+s),hn=P2('hnd'+s); sprCap(a.x,a.y,e.x,e.y,r(.069)*(L.shirt?1.1:1),r(.05)*(L.shirt?1.1:1),shirt,tone); sprCap(e.x,e.y,w.x,w.y,r(.05),r(.04),sk,tone); sprCap(hn.x,hn.y,hn.x,hn.y,r(.07)/(f.bulk||1)*1.05,0,L.glove,tone*1.15); };
   const leg=(s,tone)=>{ const hp=P2('hip'+s),kn=P2('knee'+s),an=P2('ank'+s);
     sprCap(hp.x,hp.y,kn.x,kn.y,r(.085)*(pants?1.05:1),r(.06)*(pants?1.1:1),pants||sk,tone); sprCap(kn.x,kn.y,an.x,an.y,r(.058)*(pants?1.1:1),r(.04)*(pants?1.25:1),pants||sk,tone);
     const fx=(g.fx||1), toe=proj({x:g['ank'+s].x+fx*0,y:0,z:g['ank'+s].z},{});
@@ -2951,8 +2951,10 @@ function drawFighter(f,g){
   arm(sL,far); leg(sL,far);
   // torso: spine capsule plus shoulder and hip bars
   const hc=P2('hipC'), ch=P2('chest'), hl=P2('hipL'), hr=P2('hipR'), sl=P2('shL'), sr=P2('shR'), nk=P2('neck'), hd=P2('head');
-  sprCap(hc.x,hc.y,ch.x,ch.y,r(.15),r(.165),shirt,1);
+  sprCap(hc.x,hc.y,ch.x,ch.y,r(.15),r(.135),shirt,1);   // a touch narrower at the top, so the deltoids make the shoulder line
   sprCap(sl.x,sl.y,sr.x,sr.y,r(.07),r(.07),shirt,1);
+  sprCap(hd.x,hd.y,sl.x,sl.y,r(.06),r(.088),shirt,1); sprCap(hd.x,hd.y,sr.x,sr.y,r(.06),r(.088),shirt,far);   // trap slope from the neck out to each shoulder
+  sprCap(sl.x,sl.y,sl.x,sl.y,r(.098),r(.098),shirt,1.02); sprCap(sr.x,sr.y,sr.x,sr.y,r(.098),r(.098),shirt,far);   // round deltoids: the arm starts under a visible shoulder
   if(L.front){ const a=V2lerp(ch,hc,.05), b=V2lerp(ch,hc,.5); sprCap(a.x,a.y,b.x,b.y,r(.055),r(.035),L.front,1.05); }
   sprCap(nk.x,nk.y,hd.x,hd.y,r(.055),r(.055),sk,.95);
   sprCap(hl.x,hl.y,hr.x,hr.y,r(.12),r(.12),pants||L.trunks,1);           // shorts waist
