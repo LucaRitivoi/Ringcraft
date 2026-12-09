@@ -322,7 +322,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.8 · 9 Dec 2026';
+const VER='v0.9 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1073,6 +1073,11 @@ function basePose(f,t){
     else { const c=op.sh; rest.L=mix3(rest.L,{x:c.x-Rx*.14-f.Fx*.08,y:c.y-.06,z:c.z-Rz*.14-f.Fz*.08},k); rest.R=mix3(rest.R,{x:c.x+Rx*.14-f.Fx*.08,y:c.y-.06,z:c.z+Rz*.14-f.Fz*.08},k); } }
   if(f.shK>.02&&f.opp&&f.opp.pose){ const hp=f.opp.pose.hip, k=f.shK; rest.L=mix3(rest.L,{x:hp.x-f.Rx*.16,y:.5,z:hp.z-f.Rz*.16},k*.9); rest.R=mix3(rest.R,{x:hp.x+f.Rx*.16,y:.5,z:hp.z+f.Rz*.16},k*.9); }
   if(f.cele>.01){ const up=(sg)=>({x:sh.x+Rc.x*.34*sg+Fc.x*.05,y:sh.y+.58,z:sh.z+Rc.z*.34*sg+Fc.z*.05}); rest.L=mix3(rest.L,up(-1),f.cele); rest.R=mix3(rest.R,up(1),f.cele); }   // arms raised
+  /* the guard elbows: hung under the shoulder, a touch forward and close to the ribs. The arm solver on its own puts the
+     elbow in FRONT of the glove (long arms, hands at the chin), which draws the forearm pointing up and back. These two
+     points hold the elbows where a boxer keeps them; buildFighter blends them out as that arm strikes. */
+  if(!f.cl&&!(f.cele>.01)&&!(f.shK>.02)){ const elb=(sg,fu,dn,out)=>({x:sh.x+Rc.x*sg*out+Fc.x*fu,y:sh.y-dn,z:sh.z+Rc.z*sg*out+Fc.z*fu});
+    rest.elL=elb(-1,.10,.25,.14); rest.elR=elb(1,.06,.22,.12); }
   return {hip,sh,head,rest,Fc,Rc};
 }
 /* where a downed fighter's head / torso lie (the rig rotates about the feet along the fall direction) */
@@ -2741,6 +2746,13 @@ function ik3(S,T,l1,l2,pole){
 }
 const rv=(p,o)=>{ o[0]=p.x; o[1]=p.y; o[2]=p.z; return o; };
 const _a=[0,0,0],_b=[0,0,0],_c=[0,0,0];
+/* how much of the guard elbow this arm still holds: full in the guard, gone once the strike is out, back as the hand returns */
+function guardW(hs,limb){
+  if(!hs||hs.def.limb!==limb) return 1;
+  const t=hs.t, tA=hs.dw+hs.de*.4, tB=hs.dw+hs.de+hs.def.hold, dr=hs.def.ret*hs.tm;
+  const k=t<tA?eIO(clamp(t/tA,0,1)):t<tB?1:1-eIO(clamp((t-tB)/dr,0,1));
+  return 1-clamp(k,0,1);
+}
 function buildFighter(f,g,idx){
   const p=f.pose, L=f.limbs, Rc=p.Rc, Fc=p.Fc;
   const phiH=REST_PHI+(f.phi-REST_PHI)*.45, ch=Math.cos(phiH), sh=Math.sin(phiH);
@@ -2764,6 +2776,8 @@ function buildFighter(f,g,idx){
     _c[0]=Rc.x*sg*ow; _c[1]=lerp(-1,.35,hkW); _c[2]=Rc.z*sg*ow;
     const r=ik3(_a,_b,ARM1,ARM2,_c);
     setP(el,r.e[0],r.e[1],r.e[2]); setP(wr,r.w[0],r.w[1],r.w[2]);
+    const gEl=lead?p.rest.elL:p.rest.elR;                        // guard elbow, blended out while this arm strikes
+    if(gEl){ const gw=guardW(hs,lead?'L':'R'); if(gw>.001) setP(el,lerp(el.x,gEl.x,gw),lerp(el.y,gEl.y,gw),lerp(el.z,gEl.z,gw)); }
     if(hs&&(((hs.key==='elbow'||hs.key==='gnpE')&&!lead)||(hs.key==='elbowL'&&lead))){
       // elbow: the strike point is the elbow itself, the forearm folds back across the chin
       const t=hs.t, dh=hs.dw+hs.de+hs.def.hold, w=t<hs.dw?eOut(clamp(t/hs.dw,0,1)):t<dh?1:1-eIO(clamp((t-dh)/(hs.def.ret*hs.tm),0,1));
