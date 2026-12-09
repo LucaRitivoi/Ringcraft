@@ -322,7 +322,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.6 · 9 Dec 2026';
+const VER='v0.7 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -348,7 +348,7 @@ S.leg.arc=.3;
 S.hkick={label:'HEAD KICK',limb:'FR',zone:'head',wind:.14,ext:.12,hold:.04,ret:.26,reach:152,pw:1.9,st:14,rk:2.3,lean:-.28,bulge:-20,pen:.22,rec:.06,lunge:30,ch:[-36,-44],arc:.45,pierce:.35};
 S.bkick={label:'BODY KICK',limb:'FR',zone:'body',wind:.11,ext:.10,hold:.04,ret:.22,reach:136,pw:1.15,st:10,rk:0,lean:-.16,bulge:-12,pen:.18,rec:.05,lunge:30,ch:[-44,-30],arc:.4};
 /* overhand: the rear hand loops over the top of the guard */
-S.overhand={label:'OVERHAND',limb:'R',zone:'head',wind:.1,ext:.11,hold:.03,ret:.22,reach:114,pw:1.35,st:10,rk:1.8,lean:.36,bulge:-42,pen:.3,rec:.06,lunge:130,ch:[-22,-46],arc:.12,pierce:.35};
+S.overhand={label:'OVERHAND',limb:'R',zone:'head',wind:.1,ext:.11,hold:.03,ret:.22,reach:114,pw:1.35,st:10,rk:1.8,lean:.36,bulge:-24,pen:.3,rec:.06,lunge:130,ch:[-22,-46],arc:.12,pierce:.35};
 /* spinning kicks: the fighter turns his back (spin = how far round he turns during each phase) */
 S.sbk={label:'SPIN BACK KICK',limb:'FR',zone:'body',wind:.2,ext:.1,hold:.05,ret:.3,reach:150,pw:1.5,st:12,rk:0,lean:-.1,bulge:0,pen:.38,rec:.08,lunge:60,ch:[10,-28],push:170,pierce:.4,spin:[.9,1,1,2]};
 S.shk={label:'SPIN HEEL KICK',limb:'FR',zone:'head',wind:.24,ext:.12,hold:.04,ret:.26,reach:155,pw:2.0,st:15,rk:2.6,lean:-.22,bulge:-20,pen:.42,rec:.08,lunge:40,ch:[-30,-60],arc:.6,pierce:.3,spin:[1.1,1.8,1.8,2]};
@@ -375,6 +375,9 @@ S.bkickL=Object.assign({},S.bkick,{label:'LEFT BODY KICK',limb:'FL',pw:.85,wind:
 /* hooks to the body (LT + LB + punch) */
 S.bhookL=Object.assign({},S.hook,{label:'LEFT BODY HOOK',zone:'body',pw:1.0,ch:[6,10]});
 S.bhookR=Object.assign({},S.hook,{label:'RIGHT BODY HOOK',limb:'R',zone:'body',pw:1.1,wind:S.hook.wind*1.15,ch:[6,10]});
+/* straight punches fire from the guard, not from a chamber at chest height: the hand does not drop and swing up,
+   it leaves the chin and goes straight out, then comes straight back. That is what makes a punch read as technique. */
+for(const k of ['jab','cross','body','bodyL','gnpL','gnpR','gnpE']) if(S[k]) S[k].straight=1;
 for(const k in S) S[k].st*=.5;
 
 /* ---------- game state & fighter ---------- */
@@ -1156,7 +1159,7 @@ function strikePos(f){
   const s=f.strike, d=s.def, org=originOf(f,d), tg=s.aim, rest=f.pose.rest[d.limb];
   const foot=isFoot(d), sg=(d.limb==='L'||d.limb==='FL')?-1:1;
   const bF=foot?{x:f.Fx,z:f.Fz}:f.pose.Fc, bR=foot?{x:f.Rx,z:f.Rz}:f.pose.Rc, lat=foot?.15:(.14+(d.chLat||0));
-  const ch={x:org.x+bF.x*d.ch[0]*SC+bR.x*sg*lat,y:org.y-d.ch[1]*SC,z:org.z+bF.z*d.ch[0]*SC+bR.z*sg*lat};
+  const ch=d.straight?rest:{x:org.x+bF.x*d.ch[0]*SC+bR.x*sg*lat,y:org.y-d.ch[1]*SC,z:org.z+bF.z*d.ch[0]*SC+bR.z*sg*lat};
   if(s.phase==='wind') return mix3(s.from,ch,eOut(clamp(s.t/s.dw,0,1)));
   if(s.phase==='ext'){
     const k=clamp((s.t-s.dw)/s.de,0,1), p=mix3(ch,tg,eIn(k)), b=Math.sin(Math.PI*k);
@@ -1338,7 +1341,7 @@ function stoppage(f,txt){
 function knockDown(f,final,zone){
   if(f.cl) clinchBreak(f,'kd'); f.shoot=null; f.td=false;
   f.fallT=0; f.fallDelay=final?.12:.18;
-  f.fallDur=(final?.55:.62)*(zone==='body'?1.25:zone==='leg'?.82:1);   // a body shot folds him over slowly, a leg shot drops him fast (a knockout also plays in slow motion)
+  f.fallDur=(final?.5:.56)*(zone==='body'?1.2:zone==='leg'?.85:1);   // a body shot folds him over, a leg shot drops him fast (a knockout also plays in slow motion)
   f.state='down'; f.strike=null; f.downT=0; f.kd++; f.rkd++; if(f.opp&&f.opp.fs) f.opp.fs.kd++; f.final=final; f.getting=false; f.getT=0; f.gpDmg=0; f.tko=false;
   f.getup=final?99:clamp(2.1+f.kd*.4+(f.hp.head.cur<25?.6:0),2.1,3.4); f.tko=final&&(zone==='body'||zone==='leg');
   f.rock=Math.min(f.rock,60); f.stun=0; f.moveF=0; f.moveS=0; f.duckIn=0; f.buffer=null;
@@ -2822,7 +2825,7 @@ function fallPose(f,g){
     const r=ik3(_a,_b,ARM1,ARM2+.07,_c); setP(g['el'+sd],r.e[0],r.e[1],r.e[2]); setP(g['wr'+sd],r.w[0],r.w[1],r.w[2]);
   }
   // 2. legs give: the hips (and everything above) sink, the knees bend forward
-  const flat=u>.72?Math.min(1,(u-.72)/.28):0, crumple=(ko?.35:1)*(1-.85*flat*flat*(3-2*flat)), drop=(early*.06+Math.min(1,u*2.2)*.22)*crumple;   // once he is down the legs settle out flat instead of staying folded
+  const flat=u>.72?Math.min(1,(u-.72)/.28):0, crumple=(ko?.35:1)*(1-.85*flat*flat*(3-2*flat)), drop=(early*.1+Math.min(1,u*2.6)*.3)*crumple;   // the knees give at once and the hips drop hard, before the body tips   // once he is down the legs settle out flat instead of staying folded
   for(const n of ['hipC','hipL','hipR'].concat(UPPER)) g[n].y-=drop;
   for(const sd of ['L','R']){ const Hp=g['hip'+sd], An=g['ank'+sd]; _a[0]=Hp.x; _a[1]=Hp.y; _a[2]=Hp.z; _b[0]=An.x; _b[1]=An.y; _b[2]=An.z; _c[0]=Fx; _c[1]=.2; _c[2]=Fz;
     const r=ik3(_a,_b,LEG1,LEG2,_c); setP(g['knee'+sd],r.e[0],r.e[1],r.e[2]); }
