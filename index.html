@@ -322,7 +322,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.92 · 9 Dec 2026';
+const VER='v0.93 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1310,7 +1310,7 @@ const ZDMG={head:.55,body:.62,leg:.95}, PERMF={head:.32,body:.3,leg:.35};
 /* cardio has two layers: stamina (temporary, refills) can never go above stamMax (permanent, only goes down) */
 function tire(f,temp,perm){ const cd=f.stats.cardio||1; f.stamMax=Math.max(18,f.stamMax-(perm||0)/cd); f.stamina=Math.max(0,Math.min(f.stamMax,f.stamina-(temp||0)/cd)); }
 function zoneDmg(o,zone,amt){
-  const z=o.hp[zone], was=z.cur; z.perm=Math.max(0,z.perm-amt*PERMF[zone]); z.cur=Math.max(0,Math.min(z.perm,z.cur-amt)); z.t=0;
+  const z=o.hp[zone], was=z.cur; z.perm=Math.max(0,z.perm-amt*PERMF[zone]*(o.permMul||1)); z.cur=Math.max(0,Math.min(z.perm,z.cur-amt)); z.t=0;
   if((zone==='leg'||zone==='body')&&o.opp&&o.opp.fs&&((was>=50&&z.cur<50)||(was>=25&&z.cur<25))){ o.opp.fs[zone==='leg'?'legEv':'bodyEv']++; }      // a leg or body 'event': he is visibly compromised
   o.health=o.hp.head.cur;
 }
@@ -3739,11 +3739,28 @@ const SPEEDS={relaxed:{name:'Relaxed',k:.74},standard:{name:'Standard',k:.85},ar
 let gspeed='standard'; try{ const v=localStorage.getItem('ringcraft.speed'); if(SPEEDS[v]) gspeed=v; }catch(e){}
 let diff='normal'; try{ const d=localStorage.getItem('ringcraft.diff'); if(DIFF[d]) diff=d; }catch(e){}
 const UPG=[['power','Power','Hits harder, rocks him faster'],['speed','Hand speed','Faster strikes and footwork'],['chin','Chin','Takes more before going down'],['cardio','Cardio','Stamina lasts longer, refills faster'],['reach','Reach','A little more range on everything']];
+/* fighter traits: a small permanent edge that makes two men at the same rank feel different. Shown on the tale of the tape. */
+const TRAITS={
+  chin:{name:'Iron Chin',txt:'Hard to knock out, but the damage adds up faster.'},
+  cannon:{name:'Glass Cannon',txt:'Big power, and a soft chin to go with it.'},
+  cardio:{name:'Cardio Machine',txt:'His gas tank lasts all night.'},
+  reach:{name:'Long Frame',txt:'More range on everything he throws.'},
+  hands:{name:'Fast Hands',txt:'Quicker shots, at the cost of a little power.'},
+  heavy:{name:'Heavy Hands',txt:'Real power, a little slower to get there.'}
+};
+const TRAIT_IDS=Object.keys(TRAITS);
+function traitsForId(id,rank){                     // stable per fighter, so a name always brings the same traits
+  let h=0; for(const ch of String(id)) h=(h*31+ch.charCodeAt(0))%997;
+  const out=[TRAIT_IDS[h%TRAIT_IDS.length]];
+  const t2=TRAIT_IDS[(h>>3)%TRAIT_IDS.length];
+  if(t2!==out[0]&&(h%3===0||rank<=1)) out.push(t2);
+  return out;
+}
 
 function rosterSpec(id){
   const r=findFighter(id), fd=r.fd, rk=r.rank, c=career&&career.recs&&career.recs[id];
   const rec=[fd.rec[0]+(c?c.w:0),fd.rec[1]+(c?c.l:0)];
-  return {id,name:fd.last.toUpperCase(),full:fullName(fd),nick:fd.nick,from:fd.from,style:fd.style,styleName:STYLES[fd.style].name,blurb:fd.blurb,rec,sig:sigFor(id,fd.style),
+  return {id,name:fd.last.toUpperCase(),full:fullName(fd),nick:fd.nick,from:fd.from,style:fd.style,styleName:STYLES[fd.style].name,blurb:fd.blurb,rec,sig:sigFor(id,fd.style),traits:traitsForId(id,rk),
     look:rosterLook(fd),stats:rosterStats(fd,r.div,rk),bulk:divOf(r.div).bulk*(fd.style==='brawler'?1.04:fd.style==='sniper'?.96:1),skill:SKILL_BY_RANK[rk],div:r.div};
 }
 function careerSpec(){
@@ -3806,7 +3823,7 @@ function fighterBtn(spec,rk,extra){
 }
 function tape(m){
   const P_=m.p, E_=m.e, dl=i=>' style="animation-delay:'+(.75+i*.12).toFixed(2)+'s;width:', rows=UPG.map(([k,l],i)=>'<span class="meter rev b"><i'+dl(i)+statPct(P_.stats[k],k)+'%"></i></span><span class="lab">'+l+'</span><span class="meter"><i'+dl(i)+statPct(E_.stats[k],k)+'%"></i></span>').join('');
-  const side=(s,cls)=>'<div class="tside '+cls+'"><div class="nick">'+(s.nick?'“'+esc(s.nick)+'”':'&nbsp;')+'</div><div class="tname">'+esc(s.full)+'</div><div class="dim">'+s.rec[0]+'-'+s.rec[1]+(s.from?' · '+esc(s.from):'')+'</div><div class="dim">'+esc(s.styleName)+'</div></div>';
+  const side=(s,cls)=>'<div class="tside '+cls+'"><div class="nick">'+(s.nick?'“'+esc(s.nick)+'”':'&nbsp;')+'</div><div class="tname">'+esc(s.full)+'</div><div class="dim">'+s.rec[0]+'-'+s.rec[1]+(s.from?' · '+esc(s.from):'')+'</div><div class="dim">'+esc(s.styleName)+'</div>'+((s.traits||[]).length?'<div class="dim">'+s.traits.map(t=>esc((TRAITS[t]||{}).name||t)).join(' · ')+'</div>':'')+'</div>';
   return '<div class="tapehead">'+side(P_,'b')+'<div class="vs">VS</div>'+side(E_,'r')+'</div><div class="tape">'+rows+'</div>'+(E_.blurb?'<p class="dim">'+esc(E_.blurb)+'</p>':'');
 }
 function startMatch(m){ game.match=m; newFight(); }
@@ -3919,6 +3936,7 @@ function newFighter(div,lvl){
   const age=Math.round(rnd(21,31)), pot=+clamp(rnd(.2,1)*(age<25?1.15:age>29?.7:1),0,1).toFixed(2);
   const f={id:'g'+Math.random().toString(36).slice(2,8),first,last,nick:pick(NICKS),from:p.from,div,style:st,age,stats,base:Object.assign({},stats),pot,pts:0,rec:[Math.round(rnd(3,9)),Math.round(rnd(0,3))],ko:0,morale:70,
     salary:0,contract:0,inj:0,idle:0,look:{skin:pick(p.skin),hair:pick(p.hair),beard:Math.random()<.35,bald:Math.random()<.2,tr:Math.floor(rnd(0,10))}};
+  f.traits=traitsForId(f.id,3);      // rank 3: always one, sometimes two
   f.salary=Math.round(1000+Math.pow(ovr(f)/100,4)*30000); return f;
 }
 /* overall rating 40-99 from the five attributes, compared with others in the same division */
@@ -3927,6 +3945,7 @@ function rosterOvr(id){ const r=findFighter(id); return r?ovr({div:r.div,stats:r
 function gymSpec(f){
   return {id:f.id,name:f.last.toUpperCase(),full:f.first+' '+f.last,nick:f.nick,from:f.from,style:f.style,styleName:STYLES[f.style].name,blurb:'',rec:f.rec,
     look:{skin:SKINS[f.look.skin],hair:HAIRS[f.look.hair],beard:f.look.beard,bald:f.look.bald,trunks:TRUNKS[f.look.tr],seed:f.id.length*13+7},
+    traits:f.traits||traitsForId(f.id,3),
     stats:Object.fromEntries(Object.entries(f.stats).map(([k,v])=>[k,v*(.96+.08*f.morale/100)])),bulk:divOf(f.div).bulk,div:f.div,skill:clamp(.45+(ovr(f)-60)/100,.45,.88)};
 }
 const ladderOf=div=>gym.ladders[div];
@@ -4142,7 +4161,7 @@ function genPool(div,n,lvl0,lvl1,org,skill0,skill1){ const out=[]; for(let i=0;i
 function cSpec(id){
   if(id==='you') return youSpec();
   const p=CAR.pool[id];
-  if(p) return {id,name:p.last.toUpperCase(),full:p.first+' '+p.last,nick:p.nick,from:p.from,style:p.style,styleName:STYLES[p.style].name,blurb:'',rec:p.rec,sig:sigFor(id,p.style),
+  if(p) return {id,name:p.last.toUpperCase(),full:p.first+' '+p.last,nick:p.nick,from:p.from,style:p.style,styleName:STYLES[p.style].name,blurb:'',rec:p.rec,sig:sigFor(id,p.style),traits:p.traits||traitsForId(id,3),
     look:{skin:SKINS[p.look.skin],hair:HAIRS[p.look.hair],beard:p.look.beard,bald:p.look.bald,trunks:TRUNKS[p.look.tr],seed:id.length*13+7},stats:Object.assign({},p.stats),bulk:divOf(p.div).bulk,div:p.div,skill:p.skill};
   const s=rosterSpec(id), r=CAR.recs[id]; if(r) s.rec=[s.rec[0]+r.w,s.rec[1]+r.l];
   const rk=CAR.rfc.ladder.indexOf(id); if(rk>=0) s.skill=SKILL_BY_RANK[rk];
@@ -4608,12 +4627,27 @@ addEventListener('beforeunload',()=>{ if(NET.on) netSend({t:'bye'}); });
 function rec(){ try{ return Object.assign({w:0,l:0,ko:0},JSON.parse(localStorage.getItem('ringcraft.rec')||'{}')); }catch(e){ return {w:0,l:0,ko:0}; } }
 function saveRec(r){ try{ localStorage.setItem('ringcraft.rec',JSON.stringify(r)); }catch(e){} }
 
+/* what a trait does to the man in the cage. Every trait is a trade: an edge here costs something there. */
+function applyTraits(f,list){
+  f.traits=Array.isArray(list)?list.slice():[]; const S=f.stats;
+  for(const t of f.traits){
+    if(t==='chin'){ S.chin*=1.17; f.permMul=1.2; }                 // hard to drop, but permanent damage builds faster
+    else if(t==='cannon'){ S.power*=1.15; S.chin*=.85; }
+    else if(t==='cardio'){ S.cardio*=1.18; }
+    else if(t==='reach'){ S.reach*=1.12; }
+    else if(t==='hands'){ S.speed*=1.1; S.power*=.95; }
+    else if(t==='heavy'){ S.power*=1.1; S.speed*=.94; }
+  }
+  if(f.traits.length) S.cardio=S.cardio||1;
+  return f;
+}
 function makeFighters(){
   const m=game.match||defaultMatch();
   P=mkFighter({id:'P',name:m.p.name,x:-3.3,yaw:0,side:1,stats:Object.assign({},m.p.stats),bulk:m.p.bulk});
   E=mkFighter({id:'E',name:m.e.name,x:3.3,yaw:Math.PI,side:-1,stats:Object.assign({},m.e.stats),bulk:m.e.bulk});
   P.opp=E; E.opp=P;
   grapStats(P,m.p.style); grapStats(E,m.e.style);
+  applyTraits(P,m.p.traits); applyTraits(E,m.e.traits);
   if(m.p.gx) for(const k in m.p.gx) P.stats[k]=(P.stats[k]||1)*m.p.gx[k];          // career training: wrestling and jiu-jitsu
   applyLook('P',m.p.look,'#22314f'); applyLook('E',m.e.look,'#4a1a1c');   // dark MMA gloves with a hint of corner colour
   if(m.mode!=='vs'){ E.stats.power*=DIFF[diff].power; E.stats.chin*=DIFF[diff].chin; }      // difficulty only changes the computer
