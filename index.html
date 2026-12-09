@@ -322,7 +322,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.7 · 9 Dec 2026';
+const VER='v0.8 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -379,6 +379,9 @@ S.bhookR=Object.assign({},S.hook,{label:'RIGHT BODY HOOK',limb:'R',zone:'body',p
    it leaves the chin and goes straight out, then comes straight back. That is what makes a punch read as technique. */
 for(const k of ['jab','cross','body','bodyL','gnpL','gnpR','gnpE']) if(S[k]) S[k].straight=1;
 for(const k in S) S[k].st*=.5;
+/* the hand needs a little longer to get out and back. At the game's frame rate the old reach crossed the gap in
+   three or four frames, which read as a twitch rather than a punch. */
+for(const k in S){ S[k].wind*=1.15; S[k].ext*=1.4; }
 
 /* ---------- game state & fighter ---------- */
 const game={state:'menu',round:1,time:ROUND_T,hitstop:0,shake:0,slow:1,zoomK:0,popups:[],parts:[],introT:0,endT:0,cards:[],result:null,t:0,s:0,fightCall:false,hintT:0,energy:0};
@@ -1087,7 +1090,9 @@ const originOf=(f,d)=>isFoot(d)?f.pose.hip:f.pose.sh;
 
 function aimTarget(f,d){
   const z=zonePt(f.opp,d.zone), org=originOf(f,d);
-  const dx=z.x-org.x, dy=z.y-(d.aimDy||0)*SC-org.y, dz=z.z-org.z, l=Math.hypot(dx,dy,dz)||1e-4, R=RCH(f,d)*(isFoot(d)?.97:.94), L=Math.min(Math.max(l-.18,.14),R);   // a small bend is left in the elbow at full stretch
+  /* the glove ends on the surface of the target, not 18 cm short of it, so the arm has to straighten to get there.
+     Close in, the target is nearer than the arm and the elbow stays bent, the way a short punch should. */
+  const dx=z.x-org.x, dy=z.y-(d.aimDy||0)*SC-org.y, dz=z.z-org.z, l=Math.hypot(dx,dy,dz)||1e-4, R=RCH(f,d)*.99, L=Math.min(Math.max(l-.06,.14),R);
   return {x:org.x+dx/l*L,y:org.y+dy/l*L,z:org.z+dz/l*L};
 }
 function inRange(f,key){
@@ -2750,9 +2755,12 @@ function buildFighter(f,g,idx){
   for(let i=0;i<2;i++){
     const lead=i===0, S=lead?g.shL:g.shR, tgt=lead?L.L:L.R, hn=lead?g.hndL:g.hndR, el=lead?g.elL:g.elR, wr=lead?g.wrL:g.wrR, sg=lead?-1:1;
     const hkW=(hs&&(hs.key==='hook'||hs.key==='hookR'||hs.key==='bhookL'||hs.key==='bhookR')&&hs.def.limb===(lead?'L':'R'))?(hs.t<hs.dw?eOut(clamp(hs.t/hs.dw,0,1)):hs.t<hs.dw+hs.de?1-eIn(clamp((hs.t-hs.dw)/hs.de,0,1)):0):0;
-    let dx=tgt.x-S.x, dy=tgt.y-S.y, dz=tgt.z-S.z; const dl=Math.hypot(dx,dy,dz)||1e-5, k=Math.max(.05,dl-.09)/dl;
+    /* on a straight punch the arm goes all the way to the hand target, so the elbow locks out at full stretch;
+       the other arm keeps the 9 cm that stops it reaching past its own glove. */
+    const strt=!!(hs&&hs.def.straight&&hs.def.limb===(lead?'L':'R')&&hs.phase!=='wind'&&hs.phase!=='ret');
+    let dx=tgt.x-S.x, dy=tgt.y-S.y, dz=tgt.z-S.z; const dl=Math.hypot(dx,dy,dz)||1e-5, k=Math.max(.05,Math.min(dl-(strt?0:.09),ARM1+ARM2-.01))/dl;
     _a[0]=S.x; _a[1]=S.y; _a[2]=S.z; _b[0]=S.x+dx*k; _b[1]=S.y+dy*k; _b[2]=S.z+dz*k;
-    const bend=1-clamp(dl/(ARM1+ARM2),0,1), ow=lerp(.25+.35*bend,1,hkW);
+    const bend=1-clamp(dl/(ARM1+ARM2),0,1), ow=lerp(.12+.18*bend,1,hkW);   // the elbow points down and in, not out to the side
     _c[0]=Rc.x*sg*ow; _c[1]=lerp(-1,.35,hkW); _c[2]=Rc.z*sg*ow;
     const r=ik3(_a,_b,ARM1,ARM2,_c);
     setP(el,r.e[0],r.e[1],r.e[2]); setP(wr,r.w[0],r.w[1],r.w[2]);
