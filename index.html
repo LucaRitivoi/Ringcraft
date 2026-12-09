@@ -1015,7 +1015,7 @@ function twistOf(f){
   if(!s||f.state==='down') return REST_PHI+f.wob*.25*Math.sin(game.t*3+f.ph);
   const tw=TW[s.key], t=s.t, dw=s.dw, de=s.de, dh=s.def.hold, dr=s.def.ret*s.tm;
   if(t<dw) return lerp(REST_PHI,tw[0],eOut(clamp(t/dw,0,1)));
-  if(t<dw+de) return lerp(tw[0],tw[1],eIn(clamp((t-dw)/de,0,1)));
+  if(t<dw+de){ const k=clamp((t-dw)/(de*.62),0,1); return lerp(tw[0],tw[1],eOut(k)); }   // the hips and shoulders turn first, the hand arrives after them
   if(t<dw+de+dh) return tw[1];
   return lerp(tw[1],REST_PHI,eIO(clamp((t-dw-de-dh)/dr,0,1)));
 }
@@ -1080,7 +1080,7 @@ const originOf=(f,d)=>isFoot(d)?f.pose.hip:f.pose.sh;
 
 function aimTarget(f,d){
   const z=zonePt(f.opp,d.zone), org=originOf(f,d);
-  const dx=z.x-org.x, dy=z.y-(d.aimDy||0)*SC-org.y, dz=z.z-org.z, l=Math.hypot(dx,dy,dz)||1e-4, R=RCH(f,d), L=Math.min(Math.max(l-.18,.14),R);
+  const dx=z.x-org.x, dy=z.y-(d.aimDy||0)*SC-org.y, dz=z.z-org.z, l=Math.hypot(dx,dy,dz)||1e-4, R=RCH(f,d)*(isFoot(d)?.97:.94), L=Math.min(Math.max(l-.18,.14),R);   // a small bend is left in the elbow at full stretch
   return {x:org.x+dx/l*L,y:org.y+dy/l*L,z:org.z+dz/l*L};
 }
 function inRange(f,key){
@@ -1158,8 +1158,9 @@ function strikePos(f){
     const k=clamp((s.t-s.dw)/s.de,0,1), p=mix3(ch,tg,eIn(k)), b=Math.sin(Math.PI*k);
     p.y-=d.bulge*SC*b; if(d.arc){ p.x+=bR.x*sg*d.arc*b; p.z+=bR.z*sg*d.arc*b; } return p;
   }
-  if(s.phase==='hold') return {x:tg.x,y:tg.y,z:tg.z};
-  return mix3(tg,rest,eIO(clamp((s.t-s.dw-s.de-d.hold)/(d.ret*s.tm),0,1)));
+  const stop=s.hold||tg;                                  // a landed strike stops at the point of contact; it does not travel on through the head
+  if(s.phase==='hold') return {x:stop.x,y:stop.y,z:stop.z};
+  return mix3(stop,rest,eIO(clamp((s.t-s.dw-s.de-d.hold)/(d.ret*s.tm),0,1)));
 }
 function updateStrike(f,dt){
   const s=f.strike; if(!s) return;
@@ -1179,9 +1180,9 @@ function updateStrike(f,dt){
   const pos=strikePos(f);
   if(dt>0&&s.prev) s.spd=lerp(s.spd,dist3(pos,s.prev)/dt,.5);
   s.pv=s.prev; s.prev=pos;
-  if(!s.hit&&((s.phase==='ext'&&(t-dw)/de>.3)||s.phase==='hold')&&(o.state!=='down'||(isGnp(s.key)&&!o.getting))){
+  if(!s.hit&&((s.phase==='ext'&&(t-dw)/de>.55)||s.phase==='hold')&&(o.state!=='down'||(isGnp(s.key)&&!o.getting))){
     const z=zonePt(o,d.zone);
-    if(dist3(pos,z)<zr(d.zone)+(isFoot(d)?.03:0)) resolveHit(f,o,s,pos,z);
+    if(dist3(pos,z)<zr(d.zone)+(isFoot(d)?.03:0)){ s.hold={x:pos.x,y:pos.y,z:pos.z}; resolveHit(f,o,s,pos,z); }
   }
 }
 function resolveHit(a,o,s,pos,z){
@@ -1235,15 +1236,17 @@ function resolveHit(a,o,s,pos,z){
     const rag=clamp(1+(1-o.hp.head.cur/100)*1.5+o.wob*.9+(o.rock>60?.4:0),1,3.4);
     const lx=a.Rx*side, lz=a.Rz*side, wx=ax*(1-arc*.75)+lx*arc, wz=az*(1-arc*.75)+lz*arc;
     const du2=wx*o.Fx+wz*o.Fz, dv2=wx*o.Rx+wz*o.Rz, K=pw*k*rag;
-    o.hd.vu+=du2*470*SC*K; o.hd.vv+=dv2*560*SC*K; o.hd.vy+=(up?300:arc?-40:25)*SC*K;
+    o.hd.vu+=du2*235*SC*K; o.hd.vv+=dv2*300*SC*K; o.hd.vy+=(up?170:arc?-22:14)*SC*K;   // the head travels a few centimetres, not a foot
     o.leanV-=pw*k*rag*(up?7:5.5*(1-arc*.55));                                       // snapped back by straight shots and uppercuts
     o.htwV+=dv2*K*(arc?9:3);                                                         // shoulders turn with a hook
-    if(rag>1.6&&!blocked){ o.kx+=wx*pw*rag*.9; o.kz+=wz*pw*rag*.9; }                // badly hurt: the punch moves his whole body
+    if(rag>1.6&&!blocked){ o.kx+=wx*pw*rag*.55; o.kz+=wz*pw*rag*.55; }                // badly hurt: the punch moves his whole body
     o.lastBlow={x:wx,z:wz};
   }else if(d.zone==='body'){
     tire(o,dmg*1.7,dmg*.25); o.leanV+=pw*4; o.hd.vy-=110*SC*pw;             // body shots take wind out for good
-  }else{ o.kx+=ax*40*SC; o.kz+=az*40*SC; }
-  const A=pw*(blocked?60:(d.zone==='leg'?90:250))*SC;
+  }else{ o.leanV+=pw*1.2; }                 // leg kick: the knee gives and his weight sinks; the feet stay put
+  /* what the whole body takes: a head shot rocks the head and chest (the neck spring below does most of that work),
+     a body shot folds the hips and shoves him back, a leg kick only sinks him. A man with a set guard gives less. */
+  const A=pw*(blocked?22:(d.zone==='leg'?48:d.zone==='body'?135:70))*SC*(o.blk>.45?.7:1);
   o.kx+=dx*A; o.kz+=dz*A;
   if(d.push){ o.kx+=ax*d.push*SC; o.kz+=az*d.push*SC; a.kx-=ax*60*SC; a.kz-=az*60*SC; }
   const tip={x:z.x,y:z.y+.35,z:z.z};
@@ -1330,19 +1333,23 @@ function stoppage(f,txt){
 }
 function knockDown(f,final,zone){
   if(f.cl) clinchBreak(f,'kd'); f.shoot=null; f.td=false;
-  f.fallT=0; f.fallDelay=final?.12:.18; f.fallDur=final?.55:.62;                   // knockouts also play in slow motion, so their fall is shorter in game time                   // legs go first, then the body follows: no instant drop
-  f.state='down'; f.strike=null; f.downT=0; f.kd++; f.rkd++; if(f.opp&&f.opp.fs) f.opp.fs.kd++; f.final=final; f.getting=false; f.gpDmg=0; f.tko=false;
+  f.fallT=0; f.fallDelay=final?.12:.18;
+  f.fallDur=(final?.55:.62)*(zone==='body'?1.25:zone==='leg'?.82:1);   // a body shot folds him over slowly, a leg shot drops him fast (a knockout also plays in slow motion)
+  f.state='down'; f.strike=null; f.downT=0; f.kd++; f.rkd++; if(f.opp&&f.opp.fs) f.opp.fs.kd++; f.final=final; f.getting=false; f.getT=0; f.gpDmg=0; f.tko=false;
   f.getup=final?99:clamp(2.1+f.kd*.4+(f.hp.head.cur<25?.6:0),2.1,3.4); f.tko=final&&(zone==='body'||zone==='leg');
   f.rock=Math.min(f.rock,60); f.stun=0; f.moveF=0; f.moveS=0; f.duckIn=0; f.buffer=null;
   // fall backwards if there is room, otherwise pick the direction with the most open canvas (never into the fence)
   const cands=[[-1,0],[-.7,-.7],[-.7,.7],[0,-1],[0,1],[.7,-.7],[.7,.7]];
-  if(f.lastBlow){ const lb=f.lastBlow, sc=c=>(f.Fx*c[0]+f.Rx*c[1])*lb.x+(f.Fz*c[0]+f.Rz*c[1])*lb.z; cands.sort((p,q)=>sc(q)-sc(p)); }   // he falls the way the shot sent him
+  /* the zone decides which way the body goes: a head shot sends him backwards, a body shot folds him forward over the
+     shot, a leg shot drops him down and to the side of the leg that went. */
+  const lb=zone==='body'?{x:f.Fx,z:f.Fz}:zone==='leg'?{x:-f.Rx,z:-f.Rz}:f.lastBlow;
+  if(lb){ const sc=c=>(f.Fx*c[0]+f.Rx*c[1])*lb.x+(f.Fz*c[0]+f.Rz*c[1])*lb.z; cands.sort((p,q)=>sc(q)-sc(p)); }
   let best=null, bestRoom=-1e9;
   for(const c of cands){ const dx=f.Fx*c[0]+f.Rx*c[1], dz=f.Fz*c[0]+f.Rz*c[1], room=ringRoom(f.x+dx*2.1,f.z+dz*2.1);
     const oc=(f.opp.x-f.x)*dx+(f.opp.z-f.z)*dz>.3?-.6:0;               // don't land on the other fighter
     if(room+oc>=0){ best=[dx,dz]; break; } if(room+oc>bestRoom){ bestRoom=room+oc; best=[dx,dz]; } }
   f.fdx=best[0]; f.fdz=best[1]; f.fkx=f.fdz; f.fkz=-f.fdx;          // rotation axis = horizontal perpendicular of the fall direction
-  f.kx+=f.fdx*120*SC; f.kz+=f.fdz*120*SC; f.hd.vu-=220*SC;
+  f.hd.vu-=150*SC;                       // no slide is added on top: the body turns about the feet and lands where it lands
   popup({x:f.pose.head.x,y:f.pose.head.y+.65,z:f.pose.head.z},final?(f.tko?'T.K.O.':'K.O.'):zone==='body'?'BODY SHOT DROPS HIM':zone==='leg'?'THE LEG GIVES OUT':'KNOCKDOWN','#ff6b5a');
   comm.ev(final?'ko':'kd',f.opp,f);
   sfx.thud(); sfx.react('roar',final?1.3:1); if(final) setTimeout(()=>sfx.react('clapBig',1),700); game.shake=14; game.hitstop=.14; game.zoomK=1;
@@ -1396,7 +1403,7 @@ function stepFighter(f,dt,t){
       if(f.downT>=f.getup&&!(o.gnp>.5&&o.state==='strike')) f.getting=true;
       else if(f.fall>=.98&&f.downT>1.2&&!o.gnpOn&&o.gnp<.2&&Math.hypot(o.x-f.x,o.z-f.z)>2.2) f.downT+=dt*.5;     // he is being left alone: up a bit sooner
     }
-    if(f.getting){ f.fall-=dt*1.5; if(f.fall<=0){ f.fall=0; f.state='idle'; f.getting=false; if(f.td){ f.td=false; f.esc=0; f.stun=.12; f.gv=1; f.opp.gnpOn=false; } else { f.stun=.5; f.rock=Math.max(30,f.rock*.6); f.gv=1; } if(Math.random()<.6) comm.ev('getup',f,f.opp); } }
+    if(f.getting){ f.getT=(f.getT||0)+dt; f.fall=Math.max(0,1-eIO(clamp(f.getT/1.5,0,1))); if(f.getT>=1.5){ f.fall=0; f.getT=0; f.state='idle'; f.getting=false; if(f.td){ f.td=false; f.esc=0; f.stun=.12; f.gv=1; f.opp.gnpOn=false; } else { f.stun=.5; f.rock=Math.max(30,f.rock*.6); f.gv=1; } if(Math.random()<.6) comm.ev('getup',f,f.opp); } }   // up in about a second and a half: the hips come first, then the stand
     else { f.fallT+=dt; const u=clamp((f.fallT-f.fallDelay)/f.fallDur,0,1); f.fall=Math.max(f.fall,u*u*(1.3-.3*u)); }   // slow at first, then gravity takes over
     // keep the whole body (not just the feet) inside the fence while lying down
     const ext=1.85*Math.sin(Math.min(f.fall*1.5,1.5)), hx=f.x+f.fdx*ext, hz=f.z+f.fdz*ext;
@@ -1425,7 +1432,11 @@ function stepFighter(f,dt,t){
     const cd=f.stats.cardio||1; regen*=Math.sqrt(cd)*(.5+.5*f.hp.body.cur/100);      // a battered body refills stamina slower
     f.stamina=clamp(f.stamina+(regen-(act*.4+f.duckIn*1.2)/cd)*dt,0,f.stamMax);      // the temporary bar only refills up to the permanent one
   }
-  f.x+=(f.vx+f.kx)*dt; f.z+=(f.vz+f.kz)*dt; const kd=Math.exp(-dt*6); f.kx*=kd; f.kz*=kd;
+  f.x+=(f.vx+f.kx)*dt; f.z+=(f.vz+f.kz)*dt;
+  /* how fast a sliding body stops: a man with his feet set kills the slide at once, a hurt or winded one skates,
+     a man on the floor keeps going, and a man in the air has nothing to push against. */
+  const fr=f.state==='down'?(f.fall<.97?24:4.5):f.hop>.02?2.6:(f.stun>0||f.wob>.5||f.recover>.25)?3.4:(f.blk>.45||f.duck>.4)?9:6;
+  const kd=Math.exp(-dt*fr); f.kx*=kd; f.kz*=kd;
   const dIn=(f.state==='down')?0:((f.duckIn||(f.slip.dir===0&&f.slip.t<f.slip.dur)||f.state==='shoot'||f.sprT>0)?1:0);
   f.duck+=(dIn-f.duck)*(1-Math.exp(-dt*13));
   // guard recovers when you stop eating shots on it; a broken guard comes back after a moment
@@ -1441,7 +1452,7 @@ function stepFighter(f,dt,t){
   f.gv=lerp(f.gv,gt,1-Math.exp(-dt*12));
   if(f.wob>.25){ f.hd.vv+=Math.sin(t*4.1+f.ph)*f.wob*.9*dt*60*SC*6; f.hd.vy+=Math.cos(t*3.3)*f.wob*.5*dt*60*SC*6; }   // head lolls when he is out on his feet
   const h=f.hd, hk=150-60*f.wob, hd2=2*Math.sqrt(hk)*(.82-.25*f.wob);          // softer, near-critically damped neck: smooth, and floppier when hurt
-  h.vu+=(-h.u*hk-h.vu*hd2)*dt; h.vv+=(-h.v*hk-h.vv*hd2)*dt; h.vy+=(-h.y*hk-h.vy*hd2)*dt; h.u=clamp(h.u+h.vu*dt,-.24,.24); h.v=clamp(h.v+h.vv*dt,-.26,.26); h.y=clamp(h.y+h.vy*dt,-.16,.12);
+  h.vu+=(-h.u*hk-h.vu*hd2)*dt; h.vv+=(-h.v*hk-h.vv*hd2)*dt; h.vy+=(-h.y*hk-h.vy*hd2)*dt; h.u=clamp(h.u+h.vu*dt,-.16,.16); h.v=clamp(h.v+h.vv*dt,-.17,.17); h.y=clamp(h.y+h.vy*dt,-.12,.10);
   f.htwV+=(-f.htw*110-f.htwV*15)*dt; f.htw=clamp(f.htw+f.htwV*dt,-.9,.9);
   let lt=.08;
   if(f.strike){ const s=f.strike, d=s.def; lt=s.phase==='wind'?.08-d.lean*.35:s.phase==='ret'?.08:.08+d.lean; }
@@ -1466,6 +1477,7 @@ function plantFeet(f,dt){
     if(s.t<1){ s.t=Math.min(1,s.t+dt/dur); const e=eIO(s.t); s.x=lerp(s.fx,s.tx,e); s.z=lerp(s.fz,s.tz,e); y=Math.sin(Math.PI*s.t)*(.05+Math.min(sp,2)*.02); }
     R[lk]={x:s.x,y:lk==='FL'&&f.lowBlk>.02?Math.max(y,.3*f.lowBlk):y,z:s.z};
   }
+  if(f.hop>.01){ const lift=f.hop*.85; R.FL.y=Math.max(R.FL.y,lift); R.FR.y=Math.max(R.FR.y,lift); }   // in the air: the feet come off the canvas with the hips
 }
 function computeLimbs(f){
   const r=f.pose.rest; f.limbs={L:r.L,R:r.R,FL:r.FL,FR:r.FR};
@@ -1573,8 +1585,8 @@ function takedownLand(a,o,fromClinch){
 function tdDriveStep(a,dt){
   const d=a.tdDrive, o=a.opp; d.t+=dt;
   // he's got the legs: drive him back a couple of steps, his upper body tipping over the top, before the weight comes down
-  const k=Math.min(1,d.t/.6); a.moveF=.55; a.moveS=0; o.moveF=-.6; o.moveS=0; o.kx+=a.Fx*dt*1.6*(1-k*.5); o.kz+=a.Fz*dt*1.6*(1-k*.5); o.leanV-=dt*30; o.stun=Math.max(o.stun,.3);
-  if(d.t>=.6){ a.tdDrive=null; a.state='idle';
+  const k=Math.min(1,d.t/.5); a.moveF=.55; a.moveS=0; o.moveF=-.6; o.moveS=0; o.kx+=a.Fx*dt*4.2*(1-k*.6); o.kz+=a.Fz*dt*4.2*(1-k*.6); o.leanV-=dt*65; o.stun=Math.max(o.stun,.3);
+  if(d.t>=.5){ a.tdDrive=null; a.state='idle';
     const r=Math.random(), pos=d.fc?(r<.45?'half':r<.7?'side':'guard'):(r<.7*(1/(o.stats.tdd||1))?'guard':'half');
     startGround(a,o,pos); }
 }
@@ -1710,7 +1722,7 @@ function startGround(top,bot,pos){
   let ox=bot.x, oz=bot.z;
   for(let it=0;it<6;it++){ const need=Math.min(ringRoom(ox-ux*1.0,oz-uz*1.0),ringRoom(ox+ux*1.2,oz+uz*1.2),ringRoom(ox,oz)); if(need>=.25) break; const l=Math.hypot(ox,oz)||1; ox-=ox/l*.3; oz-=oz/l*.3; }
   const side=ringRoom(ox-uz*.9,oz+ux*.9)>=ringRoom(ox+uz*.9,oz-ux*.9)?1:-1;
-  GR={top,bot,pos,pose:pos,ox,oz,ux,uz,vx:-uz*side,vz:ux*side,side,t:0,idle:0,att:null,sub:null,cd:{P:0,E:0},id:0,entry:{t:0,dur:.7,start:{}}};
+  GR={top,bot,pos,pose:pos,ox,oz,ux,uz,vx:-uz*side,vz:ux*side,side,t:0,idle:0,att:null,sub:null,cd:{P:0,E:0},id:0,entry:{t:0,dur:.4,start:{}}};
   for(const f of [top,bot]){
     const g=rigOf(f); f.gjCur={}; for(const k of JN) f.gjCur[k]=g?{x:g[k].x,y:g[k].y,z:g[k].z}:{x:f.x,y:.8,z:f.z};
     GR.entry.start[f.id]={}; for(const k of JN) GR.entry.start[f.id][k]={x:f.gjCur[k].x,y:f.gjCur[k].y,z:f.gjCur[k].z};
@@ -2823,6 +2835,7 @@ function fallPose(f,g){
   if(u>.7&&!f.getting){ const k=(u-.7)/.3*.25, A=g.ankR, K=g.kneeR; A.x-=f.fdx*k; A.z-=f.fdz*k; K.y+=k*.8; }
   // whole-body bounce on impact
   const bounce=sinceLand>0&&!f.getting?Math.max(0,Math.exp(-sinceLand*8)*Math.sin(sinceLand*18))*.06:0;
+  if(sinceLand>0&&!f.getting){ const bt=Math.max(0,Math.exp(-sinceLand*9)*Math.sin(sinceLand*20))*.05; for(const n of ['chest','neck','head','shL','shR']) g[n].y+=bt; }   // the chest and head rebound an instant after the hit, then settle
   let minY=1e9; for(const k of ['head','shL','shR','hndL','hndR','hipC','ankL','ankR','kneeL','kneeR','elL','elR','chest']) minY=Math.min(minY,g[k].y-(k==='head'?.12:.07));
   const lift=Math.max(0,-minY)+bounce; if(lift>0) for(const k of JN) g[k].y+=lift;
   g.rot=th; g.kx=f.fkx; g.kz=f.fkz;
