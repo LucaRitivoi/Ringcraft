@@ -322,7 +322,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.93 · 9 Dec 2026';
+const VER='v0.94 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -4024,8 +4024,10 @@ function renewCost(f){ return Math.round(f.salary*(1+Math.max(0,15-rankOf(f.id))
 function showGym(note){
   if(!gym){ showGymNew(); return; }
   const anyBooked=Object.keys(gym.booked).length>0;
+  const gEV=gym.ev!=null&&EVENTS[gym.ev]?EVENTS[gym.ev]:null;
   ov.innerHTML=`<div class="card gym">${gymHeader()}
     ${note?`<div class="quote"><p>${esc(note)}</p></div>`:''}
+    ${gEV?`<div class="quote"><h3>${esc(gEV.t)}</h3><p>${esc(gEV.q)}</p></div><div class="row">${gEV.opts.map((o,i)=>`<button class="btn${i?' ghost':''}" data-gev="${i}" type="button">${esc(o.label)}</button>`).join('')}</div>`:''}
     <div class="glist">${gym.roster.map(fcard).join('')||'<p>No fighters. Sign some free agents!</p>'}</div>
     <div class="row"><button class="btn" id="gnight" type="button">${anyBooked?'Fight night &#9654;':'Next week &#9654;'}</button>
     <button class="btn ghost" id="gfa" type="button">Free agents</button><button class="btn ghost" id="gfac" type="button">Gym</button>
@@ -4034,6 +4036,7 @@ function showGym(note){
   for(const b of ov.querySelectorAll('[data-book]')) b.onclick=()=>showBook(b.dataset.book);
   for(const b of ov.querySelectorAll('[data-unbook]')) b.onclick=()=>{ delete gym.booked[b.dataset.unbook]; saveGym(); showGym(); };
   for(const b of ov.querySelectorAll('[data-train]')) b.onclick=()=>showTrain(b.dataset.train);
+  for(const b of ov.querySelectorAll('[data-gev]')) b.onclick=()=>gymEventPick(+b.dataset.gev);
   for(const b of ov.querySelectorAll('[data-renew]')) b.onclick=()=>{ const f=gf(b.dataset.renew), c=renewCost(f); if(gym.money<c){ showGym('Not enough money to renew '+f.last+'.'); return; } gym.money-=c; f.salary=Math.round(c/4); f.contract=6; f.morale=clamp(f.morale+10,0,100); news(f.last+' signed a new 6-fight deal.'); saveGym(); showGym(); };
   $('gnight').onclick=()=>{ audioInit(); if(anyBooked) showNight(); else advanceWeek([]); };
   $('gfa').onclick=showFA; $('gfac').onclick=showFac; $('grank').onclick=()=>showRanks(gym.roster[0]?gym.roster[0].div:'lw'); $('gnews').onclick=showNews; $('gmenu').onclick=showMenu;
@@ -4114,8 +4117,17 @@ function gymFightDone(win,how,rd){
   const line=applyResult(g.fid,g.oid,{win,how:how==='decision'?'decision':how,rd},game.match.title);
   if(night) night.results.push({win,line}); saveGym(); return line;
 }
+/* the gym's own between-fights dilemma */
+function gymEventPick(i){
+  const e=gym.ev!=null?EVENTS[gym.ev]:null, o=e&&e.opts[i]; if(!o) return;
+  gym.money+=(o.money||0); gym.fans=clamp(gym.fans+(o.fans||0),0,100);
+  if(o.morale) for(const f of gym.roster) f.morale=clamp(f.morale+o.morale,0,100);
+  if(o.pts&&gym.roster[0]) gym.roster[0].pts=Math.max(0,gym.roster[0].pts+o.pts);
+  gym.ev=null; news(e.t+': '+o.label+'.'); saveGym(); showGym();
+}
 function advanceWeek(results){
   gym.booked={};
+  gym.ev=Math.random()<.5?Math.floor(Math.random()*EVENTS.length):null;
   gym.money-=upkeep();
   for(const f of gym.roster){ if(f.inj>0) f.inj--; f.idle++; if(f.idle>2) f.morale=clamp(f.morale-4,0,100); }
   // the rest of the league fights too: neighbours in each division trade places now and then
@@ -4184,10 +4196,27 @@ const CAMPS={balanced:{name:'Balanced camp',txt:'A bit of everything. No surpris
   wrestling:{name:'Wrestling camp',txt:'+12% takedowns and takedown defence for this fight.'},
   cardio:{name:'Conditioning camp',txt:'+12% cardio for this fight.'},
   study:{name:'Study his tape',txt:'You know his habits: he reacts slower to you, and you see his signature coming.'}};
+/* camp intensity: the trade every camp has. Push hard for gains, but the body pays for it. */
+const CAMPK={
+  light:{name:'Light camp',txt:'Little work done: you walk in fresh, but the tank runs dry early.',stamPen:14},
+  normal:{name:'Normal camp',txt:'Solid, balanced work. No surprises.'},
+  hard:{name:'Hard camp',txt:'Big gains, but you may walk in with a niggle and less gas.',stamPen:6,wear:10,power:.05,cardio:.07}
+};
+/* dilemmas between fights: two choices, and every choice costs something */
+const EVENTS=[
+  {t:'Trash talk',q:'Was heard running his mouth about the next opponent. The clip has 200,000 views.',
+    opts:[{label:'Apologise',fans:-3,morale:8,pts:1},{label:'Double down',fans:6,morale:-4,wear:8}]},
+  {t:'Short notice',q:'A fight is offered on three weeks notice. Short camp, decent money.',
+    opts:[{label:'Take it',money:12000,fans:5,morale:-5,wear:14},{label:'Turn it down',fans:-2,morale:4}]},
+  {t:'Sponsor week',q:'A local brand wants him in a commercial. It pays, but it eats a training week.',
+    opts:[{label:'Shoot it',money:9000,fans:4,pts:-1},{label:'Stay in the gym',pts:2,morale:3}]},
+  {t:'Late again',q:'He came to the gym late three times this week. The team has noticed.',
+    opts:[{label:'Fine him and talk',morale:-8,pts:1},{label:'Let it go',morale:5,fans:-1}]}
+];
 function carNew(){
   const c=CC2;
   CAR={v:2,name:(c.name.trim()||'The Prospect').slice(0,22),nick:c.nick.trim().slice(0,18),div:c.div,style:c.style,skin:c.skin,hair:c.hair,beard:c.beard,bald:c.bald,tr:c.tr,
-    ups:{},pts:2,w:0,l:0,ko:0,sub:0,stage:'PG',age:24,camp:'balanced',rivals:{},icPts:0,icStreak:0,pgTries:0,recent:[],recs:{},history:[],pool:{},next:null,fights:0,news:[],
+    ups:{},pts:2,w:0,l:0,ko:0,sub:0,stage:'PG',age:24,camp:'balanced',campK:'normal',fans:0,cash:0,ev:null,wear:0,rivals:{},icPts:0,icStreak:0,pgTries:0,recent:[],recs:{},history:[],pool:{},next:null,fights:0,news:[],
     rfc:{ladder:ROSTER[c.div].map(f=>f.id),unr:[],wins:0,streak:0,lstreak:0,finStreak:0,titleCd:0,defenses:0,lastWin:false,lastFinish:false,rematchOk:null,belts:0}};
   CAR.rfc.unr=genPool(c.div,14,.9,.96,'RFC',.5,.6);
   CAR.ic=genPool(c.div,10,.8,.9,'IC',.38,.52);
@@ -4282,7 +4311,9 @@ function carResult(win,how,rd){
   }
   const age=carAge(); if(age===33&&!c.agedMsg){ c.agedMsg=1; note+=' At 33 your body is starting to feel the miles: speed, chin and cardio will slowly fade from here.'; }
   if(age>=37&&!c.retMsg){ c.retMsg=1; note+=' Thirty-seven. People are asking how long you will keep going.'; }
-  c.camp='balanced'; c.next=null; saveCar();
+  c.camp='balanced'; c.next=null; c.wear=0;
+  if(Math.random()<.55) c.ev=Math.floor(Math.random()*EVENTS.length);     // something happens between fights
+  saveCar();
   return note+' ('+res+')';
 }
 /* ----- screens ----- */
@@ -4294,13 +4325,15 @@ function showCareer(note){
   const meter=c.stage==='IC'?'<p>Call-up meter</p><div class="meter"><i style="width:'+Math.min(100,c.icPts/4*100)+'%"></i></div><p class="dim">Finishes count double. Losses set you back.</p>':'';
   const upg=c.pts>0?'<h3>Training camp · '+c.pts+' point'+(c.pts>1?'s':'')+'</h3><div class="upg">'+UPG2.map(([k,l,t])=>'<button type="button" class="fbtn" data-up="'+k+'"'+((c.ups[k]||0)>=10?' disabled':'')+'><span class="fn">'+l+' '+'▮'.repeat(c.ups[k]||0)+'</span><span class="fs">'+t+'</span></button>').join('')+'</div>':'';
   const rows=c.stage==='RFC'?L.map((id,k)=>{ const s=cSpec(id); return '<tr class="'+(id==='you'?'me':id===o.id?'next':'')+'"><td>'+rk(k)+'</td><td>'+esc(s.full)+'</td><td>'+esc(s.styleName)+'</td><td>'+s.rec[0]+'-'+s.rec[1]+'</td></tr>'; }).join(''):'';
+  const ev=c.ev!=null&&EVENTS[c.ev]?(()=>{ const e=EVENTS[c.ev]; return '<h3>Between fights</h3><div class="quote"><p><b>'+esc(e.t)+'.</b> '+esc(e.q)+'</p></div><div class="row">'+e.opts.map((o2,i)=>'<button class="btn'+(i?' ghost':'')+'" data-ev="'+i+'" type="button">'+esc(o2.label)+'</button>').join('')+'</div>'; })():'';
   ov.innerHTML='<div class="card menu gym"><div class="col">'+
     '<h3>Career · '+d.name+'</h3><h2>'+esc(c.name)+'</h2>'+(c.nick?'<div class="nick">“'+esc(c.nick)+'”</div>':'')+
-    '<p>'+c.w+'-'+c.l+' · '+c.ko+' KO/TKO · '+c.sub+' SUB · '+esc(STYLES[c.style].name)+' · Age '+carAge()+(c.rfc.defenses?' · '+c.rfc.defenses+' title defence'+(c.rfc.defenses>1?'s':''):'')+'</p><p><b>'+stageTxt+'</b>'+(c.rfc.belts?' <span class="belt">Champion</span>':'')+'</p>'+
-    (note?'<div class="quote"><p>'+esc(note)+'</p></div>':'')+meter+
+    '<p>'+c.w+'-'+c.l+' · '+c.ko+' KO/TKO · '+c.sub+' SUB · '+esc(STYLES[c.style].name)+' · Age '+carAge()+' · '+(c.fans||0)+' fans'+(c.rfc.defenses?' · '+c.rfc.defenses+' title defence'+(c.rfc.defenses>1?'s':''):'')+'</p><p><b>'+stageTxt+'</b>'+(c.rfc.belts?' <span class="belt">Champion</span>':'')+'</p>'+
+    (note?'<div class="quote"><p>'+esc(note)+'</p></div>':'')+meter+ev+
     '<h3>Next fight · '+ORG[o.org].name+(o.title?' · TITLE FIGHT':'')+' · '+o.rounds+' rounds</h3>'+
     fighterBtn(e,(oRank>=0?rk(oRank)+' · ':'')+e.styleName,'next')+'<p class="dim">'+esc(o.why||'')+'</p>'+(e.sig?'<p class="dim">Watch for: '+esc(e.sig.name)+'.</p>':'')+((c.rivals||{})[o.id]?'<p class="dim">Head to head: '+c.rivals[o.id].w+'-'+c.rivals[o.id].l+'</p>':'')+
     '<h3>Fight camp</h3><div class="tabs camps">'+Object.keys(CAMPS).map(k=>'<button type="button" class="tab'+((c.camp||'balanced')===k?' on':'')+'" data-camp="'+k+'">'+CAMPS[k].name+'</button>').join('')+'</div><p class="dim">'+CAMPS[c.camp||'balanced'].txt+'</p>'+
+    '<div class="tabs camps">'+Object.keys(CAMPK).map(k=>'<button type="button" class="tab'+((c.campK||'normal')===k?' on':'')+'" data-campk="'+k+'">'+CAMPK[k].name+'</button>').join('')+'</div><p class="dim">'+CAMPK[c.campK||'normal'].txt+'</p>'+
     '<div class="row"><button class="btn" id="kgo" type="button">To the fight</button>'+(o.org!=='PG'&&!o.title&&!c.declined?'<button class="btn ghost" id="kno" type="button">Ask for someone else</button>':'')+'</div>'+
     upg+'<div class="row"><button class="btn ghost" id="kmenu" type="button">Main menu</button><button class="btn ghost" id="kret" type="button">Retire</button></div></div>'+
     '<div class="col">'+(rows?'<h3>Ringcraft FC '+d.name+' rankings</h3><table class="rank"><tr><th>Rank</th><th>Fighter</th><th>Style</th><th>Rec</th></tr>'+rows+'</table>':'<h3>The road</h3><p>Iron Circuit &rarr; The Proving Ground &rarr; Ringcraft FC. A first-round finish on The Proving Ground earns a contract on the spot. Otherwise, decisive wins on the Iron Circuit earn a call-up.</p>')+
@@ -4309,6 +4342,8 @@ function showCareer(note){
     '</div></div>';
   hideHUD();
   for(const b of ov.querySelectorAll('[data-camp]')) b.onclick=()=>{ c.camp=b.dataset.camp; saveCar(); showCareer(note); };
+  for(const b of ov.querySelectorAll('[data-campk]')) b.onclick=()=>{ c.campK=b.dataset.campk; saveCar(); showCareer(note); };
+  for(const b of ov.querySelectorAll('[data-ev]')) b.onclick=()=>carEventPick(+b.dataset.ev);
   for(const b of ov.querySelectorAll('[data-up]')) b.onclick=()=>{ const k=b.dataset.up; if(c.pts>0&&(c.ups[k]||0)<10){ c.ups[k]=(c.ups[k]||0)+1; c.pts--; saveCar(); showCareer(note); } };
   const go=()=>{ audioInit(); c.declined=false; saveCar(); showTape(carMatch(),()=>showCareer()); };
   $('kgo').onclick=go; const nx=ov.querySelector('.fbtn.next'); if(nx) nx.onclick=go;
@@ -4318,9 +4353,20 @@ function showCareer(note){
     $('yes').onclick=()=>{ CAR=null; try{ localStorage.removeItem('ringcraft.career2'); }catch(e){} showCarCreate(); }; $('no').onclick=()=>showCareer(); };
   setTimeout(()=>{ const b=$('kgo'); if(b) b.focus(); },0);
 }
-function carMatch(){ const o=carOffer(), p=youSpec(), cp=CAR.camp||'balanced';
+/* a between-fights dilemma: your answer moves fans, points and how banged up you go in */
+function carEventPick(i){
+  const c=CAR, e=c&&c.ev!=null?EVENTS[c.ev]:null, o=e&&e.opts[i]; if(!o) return;
+  c.fans=Math.max(0,(c.fans||0)+(o.fans||0)); c.pts=Math.max(0,c.pts+(o.pts||0)); c.cash=Math.max(0,(c.cash||0)+(o.money||0));
+  if(o.wear) c.wear=(c.wear||0)+o.wear;
+  c.ev=null; carNews(e.t+': '+o.label+'.'); saveCar();
+  showCareer('“'+e.t+'” — you chose: '+o.label+'.');
+}
+function carMatch(){ const o=carOffer(), p=youSpec(), cp=CAR.camp||'balanced', ck=CAMPK[CAR.campK||'normal'];
   if(cp==='striking'){ p.stats.power*=1.05; p.stats.speed*=1.05; } else if(cp==='cardio') p.stats.cardio*=1.12;
   else if(cp==='wrestling'){ p.gx=Object.assign({},p.gx); p.gx.grap=(p.gx.grap||1)*1.12; p.gx.tdd=(p.gx.tdd||1)*1.12; }
+  if(ck.power) p.stats.power*=1+ck.power; if(ck.cardio) p.stats.cardio*=1+ck.cardio;
+  if(ck.stamPen) p.stamPen=ck.stamPen;
+  const wear=(ck.wear||0)+(CAR.wear||0); if(wear) p.wear=wear;      // niggles from a hard camp or a short-notice fight
   return {p,e:cSpec(o.id),rounds:o.rounds,title:o.title,mode:'career2',org:o.org,camp:cp,rival:!!o.rival}; }
 function showCarCreate(){
   const c=CC2, sw=(set,key,cur)=>Object.keys(set).map(k=>'<button type="button" class="sw'+(k===cur?' on':'')+'" data-k="'+key+'" data-v="'+k+'" style="background:'+toHex(set[k])+'" aria-label="'+k+'"></button>').join('');
@@ -4663,6 +4709,11 @@ function beginRound(){
     if(game.round>1){ f.stamMax=Math.min(100,f.stamMax+7); f.stamina=f.stamMax; for(const k in f.hp){ const z=f.hp[k]; z.perm=Math.min(100,z.perm+4); z.cur=z.perm; z.t=9; } }   // the corner patches up some damage between rounds
     else { f.stamina=100; f.stamMax=100; for(const k in f.hp) f.hp[k]={cur:100,perm:100,t:9}; }
     f.health=f.hp.head.cur; f.rd.sm0=f.stamMax;
+  }
+  const mp=(game.match||{}).p||{};
+  if(game.round===1&&(mp.stamPen||mp.wear)){                    // what the camp cost: a shorter tank or a body that is already marked
+    if(mp.stamPen){ P.stamMax=Math.max(45,P.stamMax-mp.stamPen); P.stamina=Math.min(P.stamina,P.stamMax); }
+    if(mp.wear){ for(const k in P.hp){ const z=P.hp[k]; z.perm=Math.max(38,z.perm-mp.wear); z.cur=z.perm; } P.health=P.hp.head.cur; }
   }
   const em=(game.match||defaultMatch()).e, st=STYLES[em.style]||STYLES.counter, sk=em.skill||.7, rr=game.round-1;
   const D=DIFF[diff];
