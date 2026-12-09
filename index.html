@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.97 · 9 Dec 2026';
+const VER='v0.98 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -866,6 +866,40 @@ const comm={
     if(f.stamina>80&&o.stamina<45) L.push(['B','{a} looks much the fresher man right now.']);
     const [who,line]=pick1(L); say(fill([line],f,o),1,who);
   },
+  /* analysis: the colour man reads the fight itself, not the back of the record. Every note comes from what is
+     happening in the cage this round (which shot is landing, accuracy, gas, guard, distance, misses), and each topic
+     rests for nine seconds so the same thought does not come back twice. */
+  analysis(){
+    if(!game||game.state!=='fight'||!P||!E||!P.rd) return false;
+    const t=game.t, cd=k=>t-(((COM.cd||(COM.cd={}))[k])||-99)>9, set=k=>COM.cd[k]=t;
+    const noun=k=>(({body:'body shot',bodyL:'body shot',bhookL:'body hook',bhookR:'body hook',jab:'jab',cross:'cross',hook:'hook',hookR:'hook',upper:'uppercut',upperL:'uppercut',overhand:'overhand',superman:'Superman punch',elbow:'elbow',elbowL:'elbow',knee:'knee',kneeB:'knee',kneeH:'knee',leg:'leg kick',legL:'leg kick',bkick:'body kick',bkickL:'body kick',hkick:'head kick',hkickL:'head kick',teep:'teep',shk:'spinning kick',sbk:'spinning kick',shsk:'spinning kick',fknee:'flying knee'})[k]||'shot');
+    const topKey=f=>{ const l=f.rd.lk; if(!l) return null; let k=null,n=0; for(const q in l) if(l[q]>n){ n=l[q]; k=q; } return n>=3?{k,n}:null; };
+    const ac=f=>(f.rthrown||0)?(f.rlanded||0)/f.rthrown:0, dist=Math.hypot(P.x-E.x,P.z-E.z), C=[];
+    for(const f of [P,E]){
+      const o=f.opp, b=topKey(f), th=f.rthrown||0, oth=o.rthrown||0;
+      if(b&&cd('shot'+f.id)) C.push(['shot'+f.id,'B',1,()=>fill(['{a} keeps going back to the '+noun(b.k)+': '+nw(b.n)+' of them this round.','That '+noun(b.k)+' is the shot for {a} right now. He has landed '+nw(b.n)+' of them.'],f,o)]);
+      if(o.stamina<26&&cd('gas'+o.id)) C.push(['gas'+o.id,'B',2,()=>fill(['{a} is running on empty. Look at the hands, they are down by his waist.','The tank is dry for {a}. Everything he throws now is arm only.'],o,f)]);
+      if(o.guard<32&&cd('guard'+o.id)) C.push(['guard'+o.id,'B',2,()=>fill(['The guard is coming apart on {a}. He cannot keep those hands up much longer.','{a} is taking shots on the gloves now, and the arms are giving out.'],o,f)]);
+      if(th>=10&&oth>=4&&th>oth*1.8&&cd('poke'+f.id)) C.push(['poke'+f.id,'A',1,()=>fill(['{a} is the busier man: '+nw(th)+' strikes thrown this round, to '+nw(oth)+' from {o}.','Output from {a}: '+nw(th)+' thrown against '+nw(oth)+'. That gap adds up on the cards.'],f,o)]);
+      if((f.rd.miss||0)>=8&&cd('miss'+f.id)) C.push(['miss'+f.id,'B',1,()=>fill(['{a} has missed with '+nw(f.rd.miss||0)+' shots this round. That is gas he will not get back.','The misses are piling up for {a}, and every one of them costs him.'],f,o)]);
+      if(th>=12&&ac(f)-ac(o)>.22&&cd('acc'+f.id)) C.push(['acc'+f.id,'B',2,()=>fill(['The accuracy tells the story: {a} is landing about '+Math.round(ac(f)*100)+' percent of his strikes, {o} is at '+Math.round(ac(o)*100)+' percent.','{a} is hitting the target. {o} is hitting air at about '+Math.round(ac(o)*100)+' percent.'],f,o)]);
+      if((f.rd.dmg||0)>45&&cd('dmgr'+f.id)) C.push(['dmgr'+f.id,'B',1,()=>fill(['{a} has done real damage this round. That is a lot of clean work.','That is a big round for {a}, and the damage shows it.'],f,o)]);
+      if(f.hp.body.perm<72&&cd('body'+f.id)) C.push(['body'+f.id,'B',2,()=>fill(['The body work is paying off. {a} is dropping his elbows now.','{a} has been hurt to the body, and it is slowing him down.'],f,o)]);
+      if(f.hp.leg.perm<68&&cd('leg'+f.id)) C.push(['leg'+f.id,'B',1,()=>fill(['{a} is dragging that lead leg. The kicks are working.','The lead leg of {a} is marked up, and he is not moving the same way.'],f,o)]);
+    }
+    const standing=!GR&&P.state!=='down'&&E.state!=='down';
+    if(standing&&dist>2.5&&cd('range')) C.push(['range','A',1,()=>{ const f=P.rscore>=E.rscore?P:E; return fill(['They are fighting at range now, and that suits {a}.','Lots of space between them. {a} is happy on the outside.'],f,f.opp); }]);
+    if(standing&&dist<1.25&&cd('pocket')) C.push(['pocket','A',1,()=>{ const f=P.rscore>=E.rscore?P:E; return fill(['This is pocket work now, and {a} is getting the better of it.','Nobody is backing up. They are trading in the phone booth.'],f,f.opp); }]);
+    if((P.fs.tdA||0)>=3&&(P.fs.td||0)===0&&cd('td')) C.push(['td','B',1,()=>fill(['{a} is nought for '+nw(P.fs.tdA||0)+' on the takedowns. He needs another way into this fight.'],P,E)]);
+    if(!C.length) return false;
+    const [key,who,prio,fn]=C[Math.floor(Math.random()*C.length)];
+    if(say(fn(),prio,who,key)){
+      set(key);
+      if(Math.random()<.45){ const other=who==='A'?'B':'A'; setTimeout(()=>say(pickFresh(who==='A'?['And it is showing on him.','That is the detail that decides rounds.','You called it early.']:['Exactly right.','And it is working for him.','That is the fight right there.']),1,other,'echo'),1700); }
+      return true;
+    }
+    return false;
+  },
   tick(){                        // the colour man watches the fight between the big moments
     if(!game||game.state!=='fight'||!P||!E||!P.rd) return; const t=game.t;
     COM.mom=COM.mom.filter(m=>t-m.t<10);
@@ -878,11 +912,12 @@ const comm={
       const prev=COM.flags.momLead; COM.flags.momLead=lead.id;
       if(prev&&prev!==lead.id&&lead.rd.hurtT>2) say(fill(CLR.comeback,lead,lead.opp),2,'B','comeback'); else say(fill(CLR.momentumA,lead,lead.opp),1,'B','momentum'); return;
     }
-    if(t-(COM.t||0)<rnd(4.5,7.5)) return; COM.t=t; if(TTS&&TTS.speaking) return;
-    if(Math.random()<.55){ if(vHas('chatter')&&Math.random()<.5){ say('(chatter)',1,'B','chatter'); return; } comm.chat(); return; }
-    const dp=landedSig(P), de=landedSig(E), lp=P.rlanded, le=E.rlanded;
+    if(t-(COM.t||0)<rnd(4,6.5)) return; COM.t=t; if(TTS&&TTS.speaking) return;
+    if(comm.analysis()) return;                                  // a real read of the fight comes before any small talk
+    if(Math.random()<.45){ if(vHas('chatter')&&Math.random()<.5){ say('(chatter)',1,'B','chatter'); return; } comm.chat(); return; }
+    const lp=P.rlanded, le=E.rlanded;
     const r=Math.random();
-    if(r<.3&&Math.max(lp,le)>=6){ const a=lp>=le?P:E; say(fill(CLR.stats,a,a.opp,nw(Math.max(lp,le))),1,'B'); return; }
+    if(r<.12&&Math.max(lp,le)>=8){ const a=lp>=le?P:E; say(fill(CLR.stats,a,a.opp,nw(Math.max(lp,le))),1,'B'); return; }
     if(Math.abs(P.rscore-E.rscore)<4) say(fill(lp+le<6?CLR.quiet:CLR.even,P,E),1,'B');
     else { const a=P.rscore>E.rscore?P:E; say(fill(CLR.lead,a,a.opp),1,'B'); }
   },
