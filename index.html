@@ -322,7 +322,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.91 · 9 Dec 2026';
+const VER='v0.92 · 9 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1281,7 +1281,11 @@ function resolveHit(a,o,s,pos,z){
   }
   o.flash=.12; o.hitT=.6;
   rumble(blocked?.25:.35+pw*.4,blocked?80:140+pw*80,o); if(!blocked) rumble(.15+pw*.2,70,a);
-  game.hitstop=Math.max(game.hitstop,clamp(.015+pw*.02,.015,.045)*(blocked?.5:1));
+  /* impact frames: heavier shots freeze the whole game for longer, a clean counter or the shot that rocks him freezes it
+     for longer still. Most shots sit around .03 s; a walk-off hit reaches .15 s and reads as a real thud. */
+  const rocks=!blocked&&d.zone==='head'&&rockBefore<60&&o.rock>=60;
+  const hs=blocked?clamp(.012+pw*.012,.012,.028):clamp(.02+pw*.055,.02,.115);
+  game.hitstop=Math.max(game.hitstop,Math.min(hs*(rocks?1.5:exposed?1.3:1),.18));
   game.shake=Math.max(game.shake,pw*(blocked?3:9)); game.zoomK=Math.max(game.zoomK,pw*(blocked?.2:.6));
   burst(pos,blocked,pw); sfx.hit(pw,blocked,d.zone,isFoot(d));
   if(!blocked){ a.rowN=(a.clk-(a.rowT||-9)<1.3)?(a.rowN||0)+1:1; a.rowT=a.clk; } else a.rowN=0;
@@ -1289,6 +1293,11 @@ function resolveHit(a,o,s,pos,z){
   if(blocked&&!parry&&o.guardBrk<=0) popup(tip,'BLOCKED','#cfd8e2');
   else if(exposed) popup(tip,'COUNTER','#f4c25b');
   if(d.zone==='head'&&rockBefore<60&&o.rock>=60&&o.rock<100){ sfx.react('roar',.8); if(a.rd) a.rd.rocks++; comm.ev('rock',a,o); } if(d.zone==='head'&&rockBefore<60&&o.rock>=60&&o.rock<100) popup({x:o.pose.head.x,y:o.pose.head.y+.55,z:o.pose.head.z},'ROCKED','#ff8a7a');
+  /* flash knockout: a perfect heavy shot on a tired man or a man caught lunging can switch the lights off outright, whatever
+     his health bar says. Rare on purpose: about one in fifty clean power shots, more when he is gassed or wide open. */
+  if(!blocked&&o.state!=='down'&&d.zone!=='leg'&&pw>=1.02&&Math.random()<clamp((pw-1)*.026+clamp((55-o.stamina)/55,0,1)*.014+(exposed?.02:0),0,.06)){
+    o.flashKO=true; knockDown(o,true,d.zone); return;
+  }
   if(o.state!=='down'){
     const zn=o.hp[d.zone];
     if(zn.cur<=0){ const fin=zn.perm<=(d.zone==='head'?30:20); knockDown(o,fin,d.zone); if(!fin) zn.cur=Math.max(zn.perm*.5,18); }   // emptied a bar: down, and out if the permanent damage is too deep
@@ -1367,7 +1376,7 @@ function knockDown(f,final,zone){
     if(room+oc>=0){ best=[dx,dz]; break; } if(room+oc>bestRoom){ bestRoom=room+oc; best=[dx,dz]; } }
   f.fdx=best[0]; f.fdz=best[1]; f.fkx=f.fdz; f.fkz=-f.fdx;          // rotation axis = horizontal perpendicular of the fall direction
   f.hd.vu-=150*SC;                       // no slide is added on top: the body turns about the feet and lands where it lands
-  popup({x:f.pose.head.x,y:f.pose.head.y+.65,z:f.pose.head.z},final?(f.tko?'T.K.O.':'K.O.'):zone==='body'?'BODY SHOT DROPS HIM':zone==='leg'?'THE LEG GIVES OUT':'KNOCKDOWN','#ff6b5a');
+  popup({x:f.pose.head.x,y:f.pose.head.y+.65,z:f.pose.head.z},final?(f.flashKO?'FLASH K.O.':f.tko?'T.K.O.':'K.O.'):zone==='body'?'BODY SHOT DROPS HIM':zone==='leg'?'THE LEG GIVES OUT':'KNOCKDOWN','#ff6b5a');
   comm.ev(final?'ko':'kd',f.opp,f);
   sfx.thud(); sfx.react('roar',final?1.3:1); if(final) setTimeout(()=>sfx.react('clapBig',1),700); game.shake=14; game.hitstop=.14; game.zoomK=1;
   if(final){ game.slow=.35; }
@@ -2928,6 +2937,16 @@ function sprOutline(col){                                       // one-pixel dar
   for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const i=y*w+x; if(id[i]) continue;
     if((x>0&&id[i-1]===1)||(x<w-1&&id[i+1]===1)||(y>0&&id[i-w]===1)||(y<h-1&&id[i+w]===1)) { u[i]=oc; id[i]=2; } }
 }
+/* damage on screen: bruises come with permanent damage, a cut opens over the brow once the head is marked up, and the
+   face swells in the last rounds. Drawn on fixed spots so the marks do not flicker from frame to frame. */
+const BRU=[[.52,.28],[.18,.46],[.62,-.04],[.06,.14],[.34,.6]], CUT=[[.46,-.38],[.62,-.31]];
+function faceMarks(f,hd,hr2,facing){
+  const p=f.hp?f.hp.head.perm:100; if(p>=80) return;
+  const k=clamp((80-p)/55,0,1), br=rgba([170,56,52],1), dk=rgba([112,32,42],1), cut=rgba([204,34,36],1);
+  const n=Math.round(1+k*4);
+  for(let i=0;i<n;i++){ const m=BRU[i%BRU.length]; sprPix(hd.x+facing*hr2*m[0]*(1+i*.1),hd.y+hr2*m[1]*(1+i*.08),i%2?dk:br); }
+  if(p<58) for(const m of CUT) sprPix(hd.x+facing*hr2*m[0],hd.y+hr2*m[1],cut);
+}
 /* draw one fighter as a pixel sprite */
 function drawFighter(f,g){
   const L=LOOK[f.id]||{skin:[200,150,110],hair:[30,20,15],trunks:[50,100,200],glove:[30,40,70]};
@@ -2962,6 +2981,8 @@ function drawFighter(f,g){
   // muscle definition on the front of the torso: a couple of shadow pixels for pecs and abs
   const fw=nearL?-1:1, mid=V2lerp(hc,ch,.62), dark=rgba(sk,.7);
   if(S>26&&!L.shirt){ for(let i=0;i<3;i++){ const q=V2lerp(hc,ch,.3+i*.13); sprPix(q.x+fw*r(.05),q.y,dark); } sprPix(mid.x-fw*r(.02),mid.y+1,dark); sprPix(mid.x+fw*r(.08),mid.y+1,dark); }
+  /* ribs and flanks bruise from body work */
+  { const bp=f.hp?f.hp.body.perm:100; if(bp<80&&S>20){ const c=rgba([150,60,56],1), n=Math.round(clamp((80-bp)/20,0,3)); for(let i=0;i<n;i++){ const q=V2lerp(hc,ch,.34+i*.14); sprPix(q.x+fw*r(.062),q.y,c); } } }
   leg(sN,1.04);
   // head with hair, beard, eye and nose facing the opponent
   const hr2=r(.115)/(f.bulk||1)*1.12, facing=(proj({x:g.head.x+(g.fx||0),y:g.head.y,z:g.head.z+(g.fz||0)},{}).x-pts.head.x)>=0?1:-1;
@@ -2975,6 +2996,7 @@ function drawFighter(f,g){
   }
   sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba([20,14,10],1));                   // eye
   sprPix(hd.x+facing*(hr2-.5),hd.y+hr2*.15,rgba(sk,.75));                      // nose shadow
+  faceMarks(f,hd,hr2,facing);
   if(L.mic){ const hn=P2('hndR'); sprCap(hn.x,hn.y-r(.02),hn.x,hn.y-r(.11),r(.022),r(.03),[30,30,36],1); }
   if(f.state==='down'||f.stun>0||f.wob>.5){ sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba([90,30,30],1)); }
   arm(sN,1.06);
@@ -3022,7 +3044,8 @@ function drawTangle(list){
       const facing=(proj({x:g.head.x+(g.fx||0),y:g.head.y,z:g.head.z+(g.fz||0)},{}).x-pts.head.x)>=0?1:-1, hairC=rgba(L.hair,1), hairD=rgba(L.hair,.7), beardC=rgba(L.hair,.9);
       for(let y=Math.floor(hd.y-hr2);y<=hd.y+hr2;y++) for(let x=Math.floor(hd.x-hr2);x<=hd.x+hr2;x++){ const dx=x+.5-hd.x, dy=y+.5-hd.y; if(Math.hypot(dx,dy)>hr2-.5) continue;
         const back=dx*facing<-hr2*.15; if(!L.bald&&(dy<-hr2*.28||(back&&dy<hr2*.2))) sprPix(x,y,dy<-hr2*.7?hairD:hairC); else if(L.beard&&dy>hr2*.25&&dx*facing>-hr2*.5) sprPix(x,y,beardC); }
-      sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba(f.state==='down'||f.stun>0?[90,30,30]:[20,14,10],1)); });
+      sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba(f.state==='down'||f.stun>0?[90,30,30]:[20,14,10],1));
+      faceMarks(f,hd,hr2,facing); });
   }
   units.sort((a,b)=>b.d-a.d);                                   // farthest first
   const oc=rgba([14,12,16],1);
