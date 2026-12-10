@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.98 · 9 Dec 2026';
+const VER='v0.99 · 10 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -394,7 +394,7 @@ function mkFighter(o){
   return Object.assign({id:'',name:'',x:0,z:0,yaw:0,Fx:1,Fz:0,Rx:0,Rz:1,vx:0,vz:0,kx:0,kz:0,side:1,skin:'#c98f67',trunks:'#4a86d9',glove:'#c9302c',hair:'#1b1b1b',
     health:100,stamina:100,stamMax:100,htw:0,htwV:0,fallT:0,fallDelay:.2,fallDur:.8,lastBlow:null,rock:0,legDmg:0,wob:0,duck:0,duckIn:0,moveF:0,moveS:0,leanA:.08,leanV:0,leanT:.08,phi:.7,
     hd:{u:0,v:0,y:0,vu:0,vv:0,vy:0},slip:{dir:0,t:9,dur:.34},dodgeCd:0,fdx:-1,fdz:0,fkx:0,fkz:1,lowIn:0,lowBlk:0,hop:0,cl:null,clRole:null,clK:0,clT:0,clEsc:0,shoot:null,shK:0,sprT:0,td:false,esc:0,tdT:0,cele:0,sad:0,guard:100,guardBrk:0,gHitT:9,spin:0,hp:{head:{cur:100,perm:100,t:9},body:{cur:100,perm:100,t:9},leg:{cur:100,perm:100,t:9}},gnp:0,gnpOn:false,gpDmg:0,tko:false,
-    state:'idle',strike:null,recover:0,stun:0,buffer:null,blockT:0,hitT:0,cWin:0,chain:0,chainT:0,lastKey:'',chainN:0,clk:0,lastImp:-9,blockIn:0,blk:0,blkAge:9,flash:0,gv:1,walk:0,fall:0,downT:0,getup:8,getting:false,kd:0,rkd:0,final:false,ph:Math.random()*6,
+    state:'idle',strike:null,recover:0,stun:0,buffer:null,blockT:0,hitT:0,cWin:0,chain:0,chainT:0,lastKey:'',chainN:0,clk:0,lastImp:-9,blockIn:0,blk:0,blkAge:9,flash:0,gv:1,walk:0,fall:0,downT:0,getup:8,getting:false,standT:0,kd:0,rkd:0,final:false,ph:Math.random()*6,
     cc:0,ccT:0,score:0,rscore:0,landed:0,thrown:0,rlanded:0,rthrown:0,rtaken:0,counters:0,pose:null,limbs:null,opp:null,
     stats:{power:1,speed:1,chin:1,reach:1,cardio:1},bulk:1,
     fs:{thr:0,lnd:0,sigA:0,sigL:0,hA:0,hL:0,bA:0,bL:0,lA:0,lL:0,kd:0,wob:0,legEv:0,bodyEv:0,tdA:0,td:0,subA:0,sub:0,ctrl:0}},o);       // fight stats for the whole fight
@@ -437,7 +437,7 @@ function audioInit(){
     crowdBus=AC.createGain(); crowdBus.gain.value=0; crowdBus.connect(master); const cSend=AC.createGain(); cSend.gain.value=.3; crowdBus.connect(cSend); cSend.connect(revIn);
     musG=AC.createGain(); musG.gain.value=0; musG.connect(master);
     applyVol();
-    makeSfx(); makeCrowd(); setTimeout(()=>{ try{ vLoadAll(); }catch(e){} },300);                       // the crowd takes a moment to build, so do it after the first frame
+    makeSfx(); makeCrowd();
     setInterval(audioTick,30);
   }catch(e){ console.error(e); AC=null; }
 }
@@ -577,7 +577,7 @@ function audioTick(){
   CR.hype*=.985;
   const hurt=(typeof P!=='undefined'&&P&&E)?Math.max(P.wob||0,E.wob||0,(P.rock||0)/100,(E.rock||0)/100):0;
   const lvl=arena?(st==='fight'?.42+game.energy*.35+hurt*.35+CR.hype*.3:st==='koEnd'||st==='decisionScene'?.85:.5):0;
-  const talking=!!((TTS&&TTS.speaking&&commOn)||VOICE.playing);                                   // duck the crowd under the commentators
+  const talking=!!(TTS&&TTS.speaking&&commOn);                                                     // duck the crowd under the commentators
   crowdBus.gain.setTargetAtTime(arena?(game.paused?.25:1)*(talking?.42:1):0,now,talking?.12:.4);
   if(bedG){ bedG.gain.setTargetAtTime(.06+lvl*.16,now,.4); bedLP.frequency.setTargetAtTime(900+lvl*700,now,.4); }
   if(st==='fight'&&!game.paused){
@@ -691,21 +691,18 @@ function pickVoice(){
 function setVoice(slot,name){ VPICK[slot]=name; try{ localStorage.setItem('ringcraft.voices',JSON.stringify(VPICK)); }catch(e){} pickVoice(); }
 function testVoice(slot){ shut(); if(slot==='N'){ annSay('Ladies and gentlemen... this is the main event of the evening!'); return; } say(slot==='A'?'Big right hand! And he is hurt!':'He has to stop standing in front of that right hand.',3,slot); }
 if(TTS){ pickVoice(); try{ TTS.addEventListener('voiceschanged',pickVoice); }catch(e){} }
-function say(text,prio,who,cat){
-  netEv('say',text,prio,who,cat);
+function say(text,prio,who){
+  netEv('say',text,prio,who);
   if(TUT) return false;
   if(typeof game!=='undefined'&&(game.state==='walkout'||game.state==='announce'||game.state==='koScene'||game.state==='decisionScene')) return false;   // never talk over the ring announcer
-  const clip=cat&&typeof vHas==='function'&&vHas(cat);
-  if((!TTS&&!clip)||!commOn||muted||!text) return false; const now=performance.now()/1000;
-  const busy=((TTS&&TTS.speaking)||VOICE.playing)&&now<COM.until;
+  if(!TTS||!commOn||muted||!text) return false; const now=performance.now()/1000;
+  const busy=!!(TTS.speaking)&&now<COM.until;
   if(busy&&prio<=COM.prio) return false;
   if(!busy&&prio<=1&&now-COM.last<2.4) return false;
   if(!busy&&prio===2&&now-COM.last<1.8) return false;
   if(busy&&prio<3&&now-COM.last<1.2) return false;
-  if(busy){ if(TTS) TTS.cancel(); vStop(); }
+  if(busy) TTS.cancel();
   who=who||(prio>=2?'A':'B');
-  if(clip){ const d=vPlay(cat); if(d){ COM.prio=prio; COM.until=now+d+.15; COM.last=now; COM.lastSpk=who; return true; } }      // a recorded line beats the computer voice
-  if(!TTS) return false;
   const u=new SpeechSynthesisUtterance(text), hype=clamp((CR.hype||0)+(prio>=3?.5:0),0,1);
   const v=who==='A'?COM.vA:COM.vB; if(v) u.voice=v;
   u.rate=(who==='A'?1.04:.98)+hype*.1; u.pitch=1; if(COM.vA===COM.vB&&who==='B') u.pitch=.9;     // pitch bending makes voices sound more robotic, so only the speed follows the action
@@ -714,7 +711,7 @@ function say(text,prio,who,cat){
   try{ TTS.speak(u); }catch(e){}
   return true;
 }
-function shut(){ netEv('shut'); if(TTS){ try{ TTS.cancel(); }catch(e){} } if(typeof vStop==='function') vStop(); COM.prio=0; COM.until=0; }
+function shut(){ netEv('shut'); if(TTS){ try{ TTS.cancel(); }catch(e){} } COM.prio=0; COM.until=0; }
 /* names: mostly the surname, sometimes the full name or the nickname, the way real commentators vary it */
 function nm(f,plain){
   if(!f||!f.name) return 'he';
@@ -830,7 +827,7 @@ const comm={
   round(n,last){
     shut();
     const t=n===1?pickFresh(['Here we go! Round one!','Touch gloves, and we’re under way!','Round one, let’s get it on!']):last?pickFresh(['Final round! Everything on the line!','This is it, final round!','Last round. Who wants it more?']):pickFresh(['Round '+['one','two','three','four','five'][n-1]+'!','Here we go, round '+['one','two','three','four','five'][n-1]+'.']);
-    say(t,3,'A',n===1?'round1':(vHas('round'+n)&&!(last&&vHas('roundFinal')&&Math.random()<.5))?'round'+n:last?'roundFinal':'roundStart');
+    say(t,3,'A');
     if(n>1&&game.cards&&game.cards.length){ const tp=game.cards.reduce((s,c)=>s+c.p,0), te=game.cards.reduce((s,c)=>s+c.e,0);
       if(tp!==te) setTimeout(()=>{ const lead=tp>te?P:E, trail=lead===P?E:P; say(fill(last?CLR.urgency:['I have {a} up on my card.','{a} is ahead going into this round.'],last?trail:lead,last?lead:trail),1,'B'); },2600); }
   },
@@ -914,7 +911,7 @@ const comm={
     }
     if(t-(COM.t||0)<rnd(4,6.5)) return; COM.t=t; if(TTS&&TTS.speaking) return;
     if(comm.analysis()) return;                                  // a real read of the fight comes before any small talk
-    if(Math.random()<.45){ if(vHas('chatter')&&Math.random()<.5){ say('(chatter)',1,'B','chatter'); return; } comm.chat(); return; }
+    if(Math.random()<.45){ comm.chat(); return; }
     const lp=P.rlanded, le=E.rlanded;
     const r=Math.random();
     if(r<.12&&Math.max(lp,le)>=8){ const a=lp>=le?P:E; say(fill(CLR.stats,a,a.opp,nw(Math.max(lp,le))),1,'B'); return; }
@@ -924,134 +921,6 @@ const comm={
   shut
 };
 function setComm(on){ commOn=on; if(!on) shut(); try{ localStorage.setItem('ringcraft.comm',on?'1':'0'); }catch(e){} }
-/* ---------- recorded commentary: your own voice lines ----------
-   Name each recording after the moment it is for (kd_1.m4a, kd_2.m4a, bigShot_1.mp3...). Load them in
-   Settings > Commentary > Load recordings: they are kept on this device. When a moment has recordings, the game plays
-   one of them (never the same one twice in a row); when it has none, the computer voice says it instead.
-   A game uploaded with a 'voice' folder and a voice/pack.json list (["kd_1.m4a",...]) loads them for everyone. */
-const VOICE={buf:{},names:{},playing:false,src:null,last:{},count:0,ready:false};
-const VCATS=[
- ['round1','Start of the fight',['Here we go!','And we are under way!','Let\'s get it on!']],
- ['roundStart','Start of a middle round',['Here comes the next round.','Back to work for both men.']],
- ['round2','Start of round 2 (only plays in round 2)',['Round two!','Here comes round two.']],
- ['round3','Start of round 3 (only plays in round 3)',['Round three!','On to round three.']],
- ['round4','Start of round 4 (only plays in round 4)',['Round four!','Championship rounds, round four.']],
- ['round5','Start of round 5 (only plays in round 5)',['Round five!','The fifth and final round!']],
- ['roundFinal','Start of the final round',['Final round! Everything on the line!','This is it, the last round!']],
- ['bell','End of a round',['That\'s the round!','There\'s the horn!']],
- ['ten','Ten seconds left',['Ten seconds left!','Ten seconds, let it go!']],
- ['thirty','Thirty seconds left',['Thirty seconds to go.','Half a minute left in the round.']],
- ['bigShot','A huge punch or kick lands',['Oh, what a shot!','He felt that one!','Big shot!','Right on the button!']],
- ['combo','A clean three-punch combination',['Beautiful combination!','He puts it all together!']],
- ['flurry','A long flurry lands',['He is unloading now!','Combination after combination!','He\'s teeing off!']],
- ['rock','A fighter is hurt and wobbling',['He\'s hurt!','He\'s in big trouble!','His legs are gone!']],
- ['kd','A knockdown',['Down he goes!','He drops him!','He\'s down!']],
- ['ko','The fight is over by knockout',['And it\'s all over!','Good night!','Lights out!']],
- ['getup','A fighter gets back up',['He\'s back up!','He beats the scramble and he\'s on his feet!']],
- ['blocked','A big shot gets blocked',['Blocked, but he felt that.','Good guard!']],
- ['slip','A fighter slips or ducks a big shot',['Slips it!','Great head movement!','Makes him miss!']],
- ['counter','A counter punch lands',['Great counter!','He made him pay for that!']],
- ['check','A leg kick gets checked',['Checked! That had to hurt.','Nice check.']],
- ['legHurt','Leg kicks are adding up',['That lead leg is compromised!','He\'s limping now!']],
- ['bodyHurt','Body shots are adding up',['Those body shots are adding up.','He\'s feeling the body work.']],
- ['marked','A fighter has taken a lot of damage',['He\'s marked up badly.','He\'s taken a lot of punishment.']],
- ['tired','A fighter is gassing out',['He\'s running on fumes.','His hands are dropping, he\'s exhausted.']],
- ['momentum','One fighter takes over',['The momentum is shifting!','He\'s taking over this fight.']],
- ['comeback','A hurt fighter turns it around',['What a comeback!','He was hurt, and now he\'s back in it!']],
- ['shoot','A takedown attempt',['He shoots!','He changes levels!']],
- ['td','A takedown lands',['Takedown!','He puts him on the mat!','What a takedown!']],
- ['sprawl','A takedown gets sprawled on',['Stuffed! Great sprawl!','No way, he stays up!']],
- ['clinch','They lock up in the clinch',['They\'re tied up now.','Into the clinch.']],
- ['gnp','Ground and pound',['Ground and pound!','He\'s raining down shots!','The ref is taking a close look!']],
- ['sweep','A sweep from the bottom',['Sweep! He reverses it!','What a sweep!']],
- ['mountC','Someone takes the mount',['He takes the mount!','Full mount! This is bad news.']],
- ['subOn','A submission gets locked in',['He\'s got it locked in!','Is it tight? This could be it!','Submission attempt!']],
- ['subEsc','A fighter escapes a submission',['He\'s out!','Great escape!','He survives!']],
- ['tap','A fighter taps out',['He taps! It\'s over!','Tap, tap, tap! What a finish!']],
- ['standup','The referee stands them up',['The ref stands them up.','Back to the feet.']],
- ['boo','The crowd is booing a slow fight',['The crowd wants more action.','Somebody has to let their hands go.']],
- ['signature','A fighter lands his signature move',['There it is, his favourite weapon!','That\'s his bread and butter!']],
- ['chatter','General talk between big moments',['What an atmosphere in here tonight.','Both men trained their whole lives for this.','Listen to this crowd!','Every second counts for the judges.','Patience from both men right now.']]];
-const vKey=t=>String(t).toLowerCase().replace(/[^a-z0-9]/g,'');
-const vCat=n=>{ let b=String(n).split(/[\\/]/).pop().normalize('NFKC').toLowerCase();
-  for(let i=0;i<3;i++) b=b.replace(/\.(m4a|mp3|wav|ogg|oga|aac|qta|caf|mp4|webm|opus|flac|aif|aiff|m4r|3gp|amr)\s*$/i,'').trim();   // 'kd_1.m4a.m4a' when the Files app adds its own extension
-  b=b.replace(/\b(copy|kopie)\b/g,' ').trim();
-  const find=x=>{ const k=vKey(x); if(!k) return null; const h=VCATS.find(c=>vKey(c[0])===k); return h?h[0]:null; };
-  let t=b; for(let i=0;i<4;i++){ const r=find(t); if(r) return r; const nt=t.replace(/[\s_\-.]*\(?\d+\)?\s*$/,'').trim(); if(nt===t) break; t=nt; }   // 'kd_2', 'kd 2', 'kd-2', 'kd (2)', 'kd_1 2', 'big shot 1'
-  return find(b.replace(/\d+$/,''))||null; };    // 'kd1' (exact names like 'round1' match first)
-const vHas=c=>!!(VOICE.buf[c]&&VOICE.buf[c].length);
-function vStop(){ if(VOICE.src){ try{ VOICE.src.stop(); }catch(e){} VOICE.src=null; } VOICE.playing=false; }
-function vPlay(c){
-  if(!AC||!vHas(c)) return 0; const L=VOICE.buf[c]; let i=Math.floor(Math.random()*L.length); if(L.length>1&&i===VOICE.last[c]) i=(i+1)%L.length; VOICE.last[c]=i;
-  vStop(); const it=L[i];
-  if(it.url){   // a format the audio decoder refused but the browser can still play
-    const el=new Audio(it.url); el.volume=(typeof muted!=='undefined'&&muted)?0:1; VOICE.src={stop:()=>{ try{ el.pause(); }catch(e){} }};
-    const me=VOICE.src; el.onended=el.onerror=()=>{ if(VOICE.src===me){ VOICE.src=null; VOICE.playing=false; } };
-    el.play().catch(()=>{ if(VOICE.src===me){ VOICE.src=null; VOICE.playing=false; } }); VOICE.playing=true; return it.duration||2.5; }
-  const s=AC.createBufferSource(), g=AC.createGain(); s.buffer=it; g.gain.value=1.1; s.connect(g); g.connect(master);
-  s.onended=()=>{ if(VOICE.src===s){ VOICE.src=null; VOICE.playing=false; } }; s.start(); VOICE.src=s; VOICE.playing=true; return it.duration;
-}
-/* storage on this device (IndexedDB) */
-function vDB(){ return new Promise((res,rej)=>{ try{ const r=indexedDB.open('ringcraft-voice',1); r.onupgradeneeded=()=>r.result.createObjectStore('clips',{keyPath:'name'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
-const vMime=n=>{ const e=(String(n).match(/\.([a-z0-9]+)\s*$/i)||[])[1]; return ({m4a:'audio/mp4',mp4:'audio/mp4',aac:'audio/aac',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',webm:'audio/webm',qta:'video/quicktime',caf:'audio/x-caf',flac:'audio/flac',aif:'audio/aiff',aiff:'audio/aiff'})[(e||'').toLowerCase()]||''; };
-function vMedia(name,data){ return new Promise(res=>{ try{ const url=URL.createObjectURL(new Blob([data],{type:vMime(name)})), el=new Audio(); let done=false;
-  const fin=ok=>{ if(done) return; done=true; if(ok) res({url,duration:isFinite(el.duration)?el.duration:2.5}); else { URL.revokeObjectURL(url); res(null); } };
-  el.preload='metadata'; el.onloadedmetadata=()=>fin(true); el.onerror=()=>fin(false); setTimeout(()=>fin(false),4000); el.src=url; el.load(); }catch(e){ res(null); } }); }
-async function vAdd(name,data,why,cat){ const c=cat||vCat(name); if(!c){ if(why) why.r='name'; return false; }
-  if(!AC) audioInit();
-  let b=null;
-  if(AC){ try{ b=await new Promise((res,rej)=>{ const pr=AC.decodeAudioData(data.slice(0),res,rej); if(pr&&pr.then) pr.then(res,rej); }); }catch(e){ b=null; } }
-  if(!b) b=await vMedia(name,data);
-  if(!b){ if(why) why.r='play'; return false; }
-  (VOICE.buf[c]=VOICE.buf[c]||[]).push(b); VOICE.names[c]=(VOICE.names[c]||0)+1; VOICE.count++; return true; }
-/* cloud copy: when the game runs as the published Claude page, recordings are also kept with the page itself
-   (file in the page's asset store + an index row in its database), so they load on every device that opens it. */
-const VCLOUD={db:null,assets:null,tried:false,on:false};
-VOICE.seen=new Set();
-async function vCloud(){
-  if(VCLOUD.tried) return VCLOUD; VCLOUD.tried=true;
-  try{ if(window.claude&&typeof window.claude.use==='function'){
-    const [db,as]=await Promise.all([window.claude.use('db').catch(()=>null),window.claude.use('assets').catch(()=>null)]);
-    VCLOUD.db=db; VCLOUD.assets=as; VCLOUD.on=!!db; } }catch(e){}
-  return VCLOUD; }
-const vDocId=n=>{ let h=0; for(const ch of String(n)) h=(h*31+ch.charCodeAt(0))|0; return (String(n).replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60)||'clip')+'-'+(h>>>0).toString(36); };
-function vB64(buf){ const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); }
-function vUnB64(t){ const s=atob(t), u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u.buffer; }
-async function vCloudSave(name,data,cat){
-  const C=await vCloud(); if(!C.db||!C.assets) return false;
-  try{ const blob=new Blob([JSON.stringify({name,cat:cat||vCat(name),b64:vB64(data)})],{type:'application/json'});
-    const up=await C.assets.upload(blob,{type:'application/json'});
-    await C.db.doc('voice/'+vDocId(name)).set({name,cat:cat||vCat(name),asset:up.id,t:Date.now()}); return true; }catch(e){ VCLOUD.err=(e&&e.code)||'error'; return false; } }
-async function vCloudLoad(){
-  const C=await vCloud(); if(!C.db) return 0; let n=0;
-  try{ const snap=await C.db.collection('voice').limit(500).get();
-    for(const d of snap.docs){ const r=d.data()||{}; if(!r.asset||VOICE.seen.has(r.name)) continue;
-      try{ const res=await fetch('/_blob/'+r.asset); if(!res.ok) continue; const j=await res.json();
-        if(await vAdd(r.name,vUnB64(j.b64),null,r.cat)){ VOICE.seen.add(r.name); n++; } }catch(e){} } }catch(e){}
-  return n; }
-async function vLoadAll(){
-  if(VOICE.ready||!AC) return; VOICE.ready=true;
-  try{ const db=await vDB(); const all=await new Promise(res=>{ const q=db.transaction('clips').objectStore('clips').getAll(); q.onsuccess=()=>res(q.result||[]); q.onerror=()=>res([]); }); for(const r of all){ if(VOICE.seen.has(r.name)) continue; if(await vAdd(r.name,r.data,null,r.cat)) VOICE.seen.add(r.name); } }catch(e){}
-  if(location.protocol.startsWith('http')){ try{ const r=await fetch('voice/pack.json',{cache:'no-cache'}); if(r.ok){ const list=await r.json(); for(const n of list){ if(VOICE.count>400) break; if(VOICE.seen.has(n)) continue; try{ const a=await fetch('voice/'+n); if(a.ok&&await vAdd(n,await a.arrayBuffer())) VOICE.seen.add(n); }catch(e){} } } }catch(e){} }
-  await vCloudLoad();
-  if(typeof ov!=='undefined'&&!ov.hidden&&document.getElementById('vfile')&&typeof showCommentary==='function') showCommentary();
-}
-VOICE.pending=[];   // files whose name did not match a moment: the commentary screen lets you pick the moment for each
-async function vSave(name,data,cat){ VOICE.seen.add(name); try{ const db=await vDB(); await new Promise(res=>{ const t=db.transaction('clips','readwrite'); t.objectStore('clips').put(cat?{name,data,cat}:{name,data}); t.oncomplete=res; t.onerror=res; }); }catch(e){}
-  return vCloudSave(name,data,cat); }
-async function vImport(files,prog){
-  let ok=0, bad=[], cant=[], cloud=0, k=0;
-  for(const f of files){ k++; if(prog) prog(k,files.length); if(VOICE.seen.has(f.name)){ ok++; continue; }
-    let data; try{ data=await f.arrayBuffer(); }catch(e){ cant.push(f.name); continue; } const why={};
-    if(await vAdd(f.name,data,why)){ ok++; if(await vSave(f.name,data)) cloud++; }
-    else if(why.r==='name'){ bad.push(f.name); VOICE.pending.push({name:f.name,data}); } else cant.push(f.name); }
-  return {ok,bad,cant,cloud};
-}
-async function vAssign(i,cat){ const p=VOICE.pending[i]; if(!p||!cat) return false; const why={};
-  if(await vAdd(p.name,p.data,why,cat)){ await vSave(p.name,p.data,cat); VOICE.pending.splice(i,1); return true; } return false; }
-async function vClear(){ VOICE.pending=[]; VOICE.buf={}; VOICE.names={}; VOICE.count=0; VOICE.seen=new Set(); try{ const db=await vDB(); await new Promise(res=>{ const t=db.transaction('clips','readwrite'); t.objectStore('clips').clear(); t.oncomplete=res; t.onerror=res; }); }catch(e){}
-  const C=await vCloud(); if(C.db&&C.assets){ try{ const snap=await C.db.collection('voice').limit(500).get(); for(const d of snap.docs){ const r=d.data()||{}; try{ if(r.asset) await C.assets.delete(r.asset); }catch(e){} try{ await C.db.doc('voice/'+d.id).delete(); }catch(e){} } }catch(e){} } }
-
 /* ---------- 3D combat: fighters live on the ring floor (x,z in metres), always facing each other ---------- */
 let strikeId=0;
 const isFoot=d=>d.limb[0]==='F';
@@ -1262,7 +1131,7 @@ function resolveHit(a,o,s,pos,z){
   let dmg=pw*9;
   const exposed=(o.state==='strike'&&(o.strike.phase==='wind'||o.strike.phase==='ext'))||o.recover>.12||o.state==='shoot';
   if(exposed){ dmg*=1.3; a.counters++; }
-  const ready=o.state==='idle'&&o.stun<=.14;                          // a light sting does not stop you getting the guard up
+  const ready=o.state==='idle'&&(o.stun<=.14||o.standT>0);            // a light sting does not stop you getting the guard up, and neither does standing up after a knockdown
   const gOK=o.guardBrk<=0, active=ready&&o.blk>.6&&o.stamina>6&&gOK, passive=ready&&o.gv>.6&&o.wob<.5&&gOK;
   let red=0, parry=false;
   const check=d.zone==='leg'&&ready&&o.lowBlk>.5&&gOK;                 // low block: lead leg up to check the kick
@@ -1274,6 +1143,7 @@ function resolveHit(a,o,s,pos,z){
   const blocked=(active&&red>.15)||check;
   if(check){ zoneDmg(a,'leg',d.pw*9*.35); popup({x:z.x,y:z.y+.6,z:z.z},'CHECKED','#7fe3a8'); comm.ev('check',o,a); }   // checked kicks hurt the kicker's shin dmg*=1-red; dmg/=o.stats.chin;
   if(parry) dmg*=.2;
+  dmg*=1-red;                                          // the guard takes most of a blocked shot: red is what got through
   if(!blocked){ o.cc=o.ccT>0?o.cc+1:1; o.ccT=1.0; dmg*=Math.max(.5,1-.11*(o.cc-1)); }
   else o.ccT=Math.max(o.ccT,.4);
   const zm=d.zone==='head'?1:d.zone==='body'?.85:.5, k=blocked?.3:1;
@@ -1466,7 +1336,7 @@ function stepFighter(f,dt,t){
   if((f.state!=='down'||f.getting)&&game.state!=='decisionScene'&&game.state!=='koScene'){ const tp=o.fall>.05?downPt(o,1.05):o, ty=Math.atan2(tp.z-f.z,tp.x-f.x); f.yaw+=angdiff(ty,f.yaw)*(1-Math.exp(-dt*(f.state==='strike'?6:10))); }
   faceFrame(f);
   f.recover=Math.max(0,f.recover-dt); f.stun=Math.max(0,f.stun-dt); f.ccT=Math.max(0,f.ccT-dt); f.hitT=Math.max(0,f.hitT-dt); f.cWin=Math.max(0,f.cWin-dt);
-  f.blockT=Math.max(0,f.blockT-dt); f.flash=Math.max(0,f.flash-dt); f.dodgeCd=Math.max(0,f.dodgeCd-dt); f.slip.t+=dt;
+  f.blockT=Math.max(0,f.blockT-dt); f.flash=Math.max(0,f.flash-dt); f.dodgeCd=Math.max(0,f.dodgeCd-dt); f.slip.t+=dt; f.standT=Math.max(0,f.standT-dt);
   if(f.buffer){ f.buffer.t-=dt; if(f.buffer.t<=0) f.buffer=null; }
   for(const k in f.hp){ const z=f.hp[k]; z.t+=dt; if(z.t>2.2&&z.cur<z.perm) z.cur=Math.min(z.perm,z.cur+dt*(f.state==='down'?1:2.2)); }   // temporary damage recovers
   f.health=f.hp.head.cur;
@@ -1479,7 +1349,7 @@ function stepFighter(f,dt,t){
       if(f.downT>=f.getup&&!(o.gnp>.5&&o.state==='strike')) f.getting=true;
       else if(f.fall>=.98&&f.downT>1.2&&!o.gnpOn&&o.gnp<.2&&Math.hypot(o.x-f.x,o.z-f.z)>2.2) f.downT+=dt*.5;     // he is being left alone: up a bit sooner
     }
-    if(f.getting){ f.getT=(f.getT||0)+dt; f.fall=Math.max(0,1-eIO(clamp(f.getT/1.5,0,1))); if(f.getT>=1.5){ f.fall=0; f.getT=0; f.state='idle'; f.getting=false; if(f.td){ f.td=false; f.esc=0; f.stun=.12; f.gv=1; f.opp.gnpOn=false; } else { f.stun=.5; f.rock=Math.max(30,f.rock*.6); f.gv=1; } if(Math.random()<.6) comm.ev('getup',f,f.opp); } }   // up in about a second and a half: the hips come first, then the stand
+    if(f.getting){ f.getT=(f.getT||0)+dt; f.fall=Math.max(0,1-eIO(clamp(f.getT/1.5,0,1))); if(f.getT>=1.5){ f.fall=0; f.getT=0; f.state='idle'; f.getting=false; f.standT=.9; if(f.td){ f.td=false; f.esc=0; f.stun=.12; f.gv=1; f.opp.gnpOn=false; } else { f.stun=.5; f.rock=Math.max(30,f.rock*.6); f.gv=1; } if(Math.random()<.6) comm.ev('getup',f,f.opp); } }   // up in about a second and a half: the hips come first, then the stand
     else { f.fallT+=dt; const u=clamp((f.fallT-f.fallDelay)/f.fallDur,0,1); f.fall=Math.max(f.fall,u*u*(1.3-.3*u)); }   // slow at first, then gravity takes over
     // keep the whole body (not just the feet) inside the fence while lying down
     const ext=1.85*Math.sin(Math.min(f.fall*1.5,1.5)), hx=f.x+f.fdx*ext, hz=f.z+f.fdz*ext;
@@ -1521,7 +1391,8 @@ function stepFighter(f,dt,t){
   else if(f.gHitT>.6) f.guard=Math.min(100,f.guard+dt*(f.blk>.5?4:12));
   f.lowBlk+=(((f.lowIn&&f.state==='idle'&&f.stun<=0)?1:0)-f.lowBlk)*(1-Math.exp(-dt*16));
   f.gBlkT=f.blockIn?(f.gBlkT||0)+dt:0;                                       // how long the cover has been set (a set cover blocks ground strikes)
-  const wantBlk=(f.blockIn&&!f.lowIn&&((f.state==='idle'&&f.stun<=.14&&f.stamina>3&&f.guardBrk<=0)||f.state==='down'))?1:0;
+  const canGuard=f.stamina>3&&f.guardBrk<=0&&((f.state==='idle'&&f.stun<=.14)||f.state==='down'||f.standT>0);   // getting up still lets you put the guard up
+  const wantBlk=(f.blockIn&&!f.lowIn&&canGuard)?1:0;
   if(wantBlk&&f.blk<.3) f.blkAge=0; f.blkAge+=dt;
   f.blk+=(wantBlk-f.blk)*(1-Math.exp(-dt*18));
   const gt=f.state==='down'?(f.blockIn?1:0):f.stun>0?.15:f.state==='strike'?.5:f.recover>.2?.55:f.wob>.5?.3:f.stamina<3?.4:1;
@@ -4736,7 +4607,7 @@ for(const k of ['hit','whoosh','bell','thud','heart','react','whistle']){ const 
 function netPlay(e){
   try{
     if(e[0]==='x'){ const f=sfx[e[1]]; if(f) f.apply(sfx,e[2]||[]); }
-    else if(e[0]==='say') say(e[1],e[2],e[3],e[4]);
+    else if(e[0]==='say') say(e[1],e[2],e[3]);
     else if(e[0]==='shut') shut();
     else if(e[0]==='burst') burst(e[1],e[2],e[3]);
     else if(e[0]==='pop') popup(e[1],e[2],e[3]);
@@ -5195,7 +5066,7 @@ function frame(now){
 applySize(); makeFighters(); showMenu();
 if(!gl){ ov.innerHTML='<div class="card narrow"><h2>No 3D graphics</h2><p>This browser did not provide WebGL, so the fight cannot be drawn. Try Chrome or Safari.</p></div>'; }
 else requestAnimationFrame(frame);
-if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,VOICE,comm,say,vClear,VCLOUD};
+if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,comm,say};
 
 /* ---------- grappling help: shown once the first time each thing happens, and any time from the pause menu ---------- */
 let TIPS={}; try{ TIPS=JSON.parse(localStorage.getItem('ringcraft.tips')||'{}')||{}; }catch(e){}
@@ -5243,13 +5114,6 @@ function showCommentary(){
       '<label class="fld"><span>Analyst</span><select id="cvb">'+opt(COM.vB)+'</select></label><div class="row"><button class="btn ghost sm" id="ctb" type="button">Test</button></div>'+
       '<label class="fld"><span>Ring announcer</span><select id="cvn">'+opt(COM.vN||COM.vA)+'</select></label><div class="row"><button class="btn ghost sm" id="ctn" type="button">Test</button></div>'
       :'<p>Your browser has not listed any voices yet. Try again in a moment.</p>')+
-    '<h3>Recorded commentary</h3><p class="dim">'+(VOICE.count?VOICE.count+' recordings loaded for '+Object.keys(VOICE.names).length+' moments. Moments without a recording use the computer voice.':'No recordings yet. Record lines with your phone, name each file after its moment (kd_1.m4a, bigShot_2.m4a...) and load them here.')+'</p>'+
-    '<p class="dim">'+(VCLOUD.assets?'Recordings you load are saved with the game, so they play on every device you open it on.':VCLOUD.db?'Recordings saved by the game\'s owner load automatically. Ones you add here stay on this device only.':'Recordings you load are kept on this device only.')+'</p>'+
-    '<div class="row"><label class="btn ghost sm" for="vfile">Load recordings</label><input id="vfile" type="file" multiple hidden>'+(VOICE.count?'<button class="btn ghost sm" id="vclear" type="button">Remove all recordings</button>':'')+'</div><p id="vstat" class="dim"></p>'+
-    (VOICE.count?'<p class="dim">'+VCATS.filter(c=>VOICE.names[c[0]]).map(c=>esc(c[0])+' ×'+VOICE.names[c[0]]).join(' · ')+'</p>':'')+
-    (VOICE.pending.length?'<div class="quote"><p><b>'+VOICE.pending.length+' file'+(VOICE.pending.length===1?'':'s')+' with a name the game did not match.</b> Pick the moment for each one and it is added straight away.</p>'+
-      VOICE.pending.map((p,i)=>'<label class="fld"><span>“'+esc(p.name)+'”</span><select class="vpick" data-i="'+i+'"><option value="">Choose a moment…</option>'+VCATS.map(c=>'<option value="'+c[0]+'"'+(vCat(p.name.replace(/\d+/g,''))===c[0]?' selected':'')+'>'+esc(c[0]+' — '+c[1])+'</option>').join('')+'</select></label>').join('')+
-      '<div class="row"><button class="btn sm" id="vpickall" type="button">Add these</button><button class="btn ghost sm" id="vpickno" type="button">Skip them</button></div></div>':'')+
     '<p class="dim">The voices come from your device. '+(best?'★ marks the higher-quality ones.':'Your device only has basic voices right now.')+'</p>'+
     '<div class="quote"><p><b>Better voices:</b> on iPhone, go to Settings, Accessibility, Spoken Content, Voices, English, and download an Enhanced or Premium voice (Evan, Nathan, Zoe...). On Android, install a higher-quality voice in your text-to-speech settings. Then come back here and pick it.</p></div>'+
     '<div class="row"><button class="btn" id="cback" type="button">Back</button></div></div>';
@@ -5257,12 +5121,6 @@ function showCommentary(){
   $('con').onclick=()=>{ setComm(!commOn); showCommentary(); };
   if($('cva')){ $('cva').onchange=e=>setVoice('A',e.target.value); $('cvb').onchange=e=>setVoice('B',e.target.value); $('cta').onclick=()=>testVoice('A'); $('ctb').onclick=()=>testVoice('B'); $('cvn').onchange=e=>setVoice('N',e.target.value); $('ctn').onclick=()=>testVoice('N'); }
   $('cback').onclick=()=>showSettings();
-  $('vfile').onchange=async e=>{ audioInit(); await vCloud(); const fs=[...e.target.files]; $('vstat').textContent='Loading '+fs.length+' files...';
-    const r=await vImport(fs,(k,n)=>{ const el=$('vstat'); if(el) el.textContent='Loading and saving '+k+' of '+n+'...'; }); showCommentary(); const el=$('vstat');
-    if(el) el.textContent='Loaded '+r.ok+' recording'+(r.ok===1?'':'s')+'.'+(VCLOUD.assets&&r.cloud?' Saved '+r.cloud+' to the game for all your devices.':'')+(VCLOUD.assets&&r.ok&&!r.cloud&&VCLOUD.err?' Could not save them online ('+VCLOUD.err+'); they are on this device for now.':'')+(r.bad.length?' '+r.bad.length+' need a moment picked below.':'')+(r.cant&&r.cant.length?' Could not play: '+r.cant.slice(0,6).join(', ')+(r.cant.length>6?'...':'')+'. Save them as .m4a or .mp3 and try again.':''); };
-  if($('vclear')) $('vclear').onclick=async e=>{ const b=e.currentTarget; if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Tap again to remove them everywhere'; return; } b.textContent='Removing...'; await vClear(); showCommentary(); };
-  if($('vpickall')) $('vpickall').onclick=async()=>{ const picks=[...document.querySelectorAll('.vpick')].map(x=>({i:+x.dataset.i,c:x.value})).filter(x=>x.c).sort((a,b)=>b.i-a.i); let n=0; for(const p of picks) if(await vAssign(p.i,p.c)) n++; showCommentary(); const el=$('vstat'); if(el) el.textContent='Added '+n+' recording'+(n===1?'':'s')+'.'; };
-  if($('vpickno')) $('vpickno').onclick=()=>{ VOICE.pending=[]; showCommentary(); };
 }
 })();
 
