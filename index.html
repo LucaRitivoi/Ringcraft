@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v0.99 · 10 Dec 2026';
+const VER='v1.00 · 11 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1026,11 +1026,11 @@ const SD=k=>S[k]||(k==='knee'?S.kneeB:S.jab);           // 'knee' picks body or 
 function rhythmGap(pk,nk){
   const p=SD(pk).limb, n=SD(nk).limb, pf=p[0]==='F', nf=n[0]==='F';
   let g;
-  if(!pf&&!nf){ g=p!==n?.06:(pk==='jab'&&nk==='jab'?.1:.22); if(pk==='hook'&&nk==='hook') g=.34; if(pk==='upper'&&nk==='upper') g=.34; }
-  else if(!pf&&nf) g=n==='FR'?(p==='L'?.12:.1):(p==='R'?.1:.24);      // punches load the kicks: 1-2-rear kick and jab-cross-teep both flow
-  else if(pf&&!nf) g=pk==='hkick'?.32:.22;                              // the kicking foot has to land first
-  else g=p===n?.6:.38;                                                  // same leg again: full reset
-  if(nk==='hkick') g+=.04;
+  if(!pf&&!nf){ g=p!==n?.05:(pk==='jab'&&nk==='jab'?.08:.18); if(pk==='hook'&&nk==='hook') g=.3; if(pk==='upper'&&nk==='upper') g=.3; }
+  else if(!pf&&nf) g=n==='FR'?(p==='L'?.1:.08):(p==='R'?.08:.2);       // punches load the kicks: 1-2-rear kick and jab-cross-teep both flow
+  else if(pf&&!nf) g=pk==='hkick'?.26:.18;                              // the kicking foot has to land first
+  else g=p===n?.42:.3;                                                  // the same leg twice is still a real reset: it has to land and reload
+  if(nk==='hkick') g+=.02;
   if(SD(pk).spin) g+=.25; if(SD(nk).spin) g+=.1;
   return g;
 }
@@ -1041,9 +1041,9 @@ function gapLeft(f,key){
   if(!f.lastKey||isGnp(key)||isGnp(f.lastKey)) return 0;
   const since=f.clk-f.lastImp; if(since>CHAIN_WIN+.6) return 0;
   const n=since<CHAIN_WIN?f.chainN+1:1;
-  let g=rhythmGap(f.lastKey,key)*1.32*(1+.22*Math.max(0,n-5))*(f.cl?.7:1);     // short strikes in the clinch flow faster
-  if(n>=7) g+=.35;                                                     // varied combos can run six or seven strikes before you need a reset
-  const used=since<CHAIN_WIN&&f.chainKeys?f.chainKeys.filter(k=>k===key).length:0; if(used>=2) g+=.22*(used-1);   // the same strike over and over slows you down                                                      // four-shot combos flow; a fifth needs you to reset                                                     // three-shot combos, then reset your feet                                                      // after four in a row you have to reset your feet
+  let g=rhythmGap(f.lastKey,key)*1.18*(1+.12*Math.max(0,n-6))*(f.cl?.7:1);     // short strikes in the clinch flow faster
+  if(n>=9) g+=.3;                                                      // a long, varied combination can run on: the tank stops it, not a timer
+  const used=since<CHAIN_WIN&&f.chainKeys?f.chainKeys.filter(k=>k===key).length:0; if(used>=2) g+=.09*(used-1);   // the same strike over and over costs cardio more than it costs time                                                      // four-shot combos flow; a fifth needs you to reset                                                     // three-shot combos, then reset your feet                                                      // after four in a row you have to reset your feet
   return g-since;
 }
 function startStrike(f,key){
@@ -1072,9 +1072,11 @@ function startStrike(f,key){
      rest when it lands or misses: landed 1x C, blocked 1.18x, missed 1.8x, slipped or ducked 2.8x. A small part of every
      cost also comes off the permanent (darker) bar, more for misses. Long combos and high output cost extra, and the bar does not refill at all
      while you keep throwing. */
-  if(!isGnp(key)){ f.outLog=(f.outLog||[]).filter(x=>game.t-x<5); f.outLog.push(game.t);
-    const C=d.st*1.3*(1+.14*Math.max(0,f.chainN-3))*(1+.06*Math.max(0,f.outLog.length-8));       // base cost (about a third lighter than before)
-    f.strike.cost=C; tire(f,C*.5,0);
+  if(!isGnp(key)){
+    const rep=(f.lastThrowKey===key&&game.t-(f.lastThrowT||-9)<CHAIN_WIN+.45)?(f.repN||1)+1:1; f.repN=rep; f.lastThrowKey=key;
+    f.outLog=(f.outLog||[]).filter(x=>game.t-x<5); f.outLog.push(game.t);
+    const C=d.st*1.6*(1+.12*Math.max(0,f.chainN-3))*(1+.05*Math.max(0,f.outLog.length-8))*(1+.3*Math.min(3,Math.max(0,rep-2)));   // base cost; the same strike again and again adds up to +90%
+    f.strike.cost=C; f.strike.rep=rep; tire(f,C*.45,0);
     if(f.stamina<=.5){ f.gasT=game.t; if(game.t-(f.gasPop||-9)>4){ f.gasPop=game.t; popup({x:f.x,y:2.0,z:f.z},'GASSED','#ffb347'); } } }      // empty tank: arms like lead for a moment after this one
   f.lastThrowT=game.t;
   return true;
@@ -1105,7 +1107,7 @@ function updateStrike(f,dt){
   else {
     f.strike=null; f.state='idle';
     f.recover=Math.max(f.recover,d.rec+(s.hit?0:d.pen));
-    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.8:1.8, C=s.cost||d.st*1.3; tire(f,C*(mul-.5),C*mul*.042*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
+    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.6:2.1, C=s.cost||d.st*1.6; tire(f,C*(mul-.45),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
       if(ev&&o.state==='idle'&&!o.gpos){ o.cWin=Math.max(o.cWin||0,.55); if(d.pw>.75&&Math.random()<.55) popup({x:o.pose.head.x,y:o.pose.head.y+.5,z:o.pose.head.z},dk?'DUCKED':'SLIPPED','#7fe3a8'); }   // a clean evade is your moment to answer
       if(!isGnp(s.key)&&o.state!=='down'&&hdist(f,o)<1.6) comm.miss(f,o,s.key,sl?'slip':dk?'duck':null); }
     return;
@@ -1127,7 +1129,8 @@ function resolveHit(a,o,s,pos,z){
   const org=originOf(a,d), R=RCH(a,d), l=dist3(org,z);
   const q=clamp(1.1-Math.abs(l/R-.8)*1.6,.45,1);
   const spd=clamp(s.spd/(isFoot(d)?4.9:4.2),.55,1.25), sf=(.42+.58*a.stamina/100)*(a.stamina<15?.65+.35*a.stamina/15:1);      // gassed shots are arm punches
-  const pw=d.pw*q*spd*sf*a.stats.power*(a.cl==='att'?(/^knee|elbow/.test(s.key)?1.22:1.1):1);
+  const fenceK=a.cl==='att'&&ringRoom(o.x,o.z)<.6&&/^knee/.test(s.key)?1.08:1;        // a man pinned on the fence eats harder knees
+  const pw=d.pw*q*spd*sf*a.stats.power*(a.cl==='att'?(/^knee|elbow/.test(s.key)?1.22:1.1):1)*fenceK;
   let dmg=pw*9;
   const exposed=(o.state==='strike'&&(o.strike.phase==='wind'||o.strike.phase==='ext'))||o.recover>.12||o.state==='shoot';
   if(exposed){ dmg*=1.3; a.counters++; }
@@ -1155,7 +1158,7 @@ function resolveHit(a,o,s,pos,z){
   if(a.fs&&!blocked){ const F=a.fs; F.lnd++; F.sigL++; if(d.zone==='head') F.hL++; else if(d.zone==='body') F.bL++; else F.lL++; }
   if(a.rd){ if(!blocked){ const LK=a.rd.lk||(a.rd.lk={}); LK[s.key]=(LK[s.key]||0)+1; } else a.rd.blk=(a.rd.blk||0)+1; }
   if(a.rd&&!blocked){ a.rd.dmg+=dmg*zm; if(pw>.85) a.rd.sig++; }
-  { const C=s.cost||d.st*1.3, mul=blocked?1.18:1; tire(a,C*(mul-.5),C*mul*.03); }          // the rest of the strike's cost: landed 1x, blocked 1.18x
+  { const C=s.cost||d.st*1.6, mul=blocked?1.35:.9; tire(a,C*(mul-.45),C*mul*.012); }          // the rest of the cost: a landed shot is cheap, a blocked one is not
   if(!blocked) a.lastLandT=game.t;
   if(o.state==='shoot'&&!blocked&&(d.zone==='head'||pw>.7)){ o.state='idle'; o.shoot=null; o.stun=Math.max(o.stun,.5); popup({x:o.x,y:1.6,z:o.z},'STUFFED','#7fe3a8'); }   // caught coming in
   let ax=o.x-a.x, az=o.z-a.z; const al=Math.hypot(ax,az)||1; ax/=al; az/=al;
@@ -1303,6 +1306,12 @@ function knockDown(f,final,zone){
 }
 /* how far a point is inside the cage padding (negative = outside) */
 function ringRoom(x,z){ let m=1e9; for(let k=0;k<8;k++){ const a=k*Math.PI/4; m=Math.min(m,CAGE_A-.3-(x*Math.cos(a)+z*Math.sin(a))); } return m; }
+/* the fence: the nearest panel out of the eight, its outward normal, and how much room is left before the body touches it */
+function fenceInfo(f){
+  let best=-1e9, nx=1, nz=0;
+  for(let k=0;k<8;k++){ const a=k*Math.PI/4, cx=Math.cos(a), cz=Math.sin(a), d=f.x*cx+f.z*cz; if(d>best){ best=d; nx=cx; nz=cz; } }
+  return {x:nx,z:nz,room:RLIM-best};
+}
 function doDodge(f,dir){ if(NET.on&&NET.g){ if(f===E) netSend({t:'a',a:'dd',d:dir}); return; }
   if(f.gpos||f.dodgeCd>0||f.state!=='idle'||f.stun>0||f.stamina<6||game.state!=='fight') return false;
   if(dir==='back'){ f.dodgeCd=.36; f.stamina-=3; f.kx-=f.Fx*3.4; f.kz-=f.Fz*3.4; f.leanV-=9; return true; }   // sway back: lean away and hop out of range
@@ -1316,7 +1325,8 @@ function clampRing(f){
     const a=k*Math.PI/4, nx=Math.cos(a), nz=Math.sin(a), over=f.x*nx+f.z*nz-RLIM;
     if(over>0){ f.x-=nx*over; f.z-=nz*over;
       const vn=f.vx*nx+f.vz*nz; if(vn>0){ f.vx-=nx*vn; f.vz-=nz*vn; }
-      const kn=f.kx*nx+f.kz*nz; if(kn>0){ f.kx-=nx*kn; f.kz-=nz*kn; } }
+      const kn=f.kx*nx+f.kz*nz; if(kn>0){ f.kx-=nx*kn; f.kz-=nz*kn; }
+      f.kx*=.55; f.kz*=.55; }                                                         // the fence soaks up what is left: no free ride along the rail
   }
 }
 function separate(a,b){
@@ -1357,7 +1367,8 @@ function stepFighter(f,dt,t){
   }else{
     let sp=1.72*Math.sqrt(f.stats.speed)*(.6+.4*f.stamina/100)*(1-clamp((100-f.hp.leg.cur)/170,0,.45));
     if(f.state==='strike') sp*=.55; if(f.state==='shoot') sp*=1.35; if(f.stun>0) sp*=.15; if(f.duck>.4) sp*=.55; if(f.blk>.5) sp*=.5;
-    let mf=f.moveF+f.wob*Math.sin(t*2.7+f.ph)*.5, ms=f.moveS+f.wob*Math.cos(t*2.3+f.ph)*.7;
+    const wn=fenceInfo(f), pinned=wn.room<.4;                            // on the rail the fence holds him: no drift, only what the stick asks for
+    let mf=f.moveF+f.wob*Math.sin(t*2.7+f.ph)*.5*(pinned?.15:1), ms=f.moveS+f.wob*Math.cos(t*2.3+f.ph)*.7*(pinned?.15:1);
     const ml=Math.hypot(mf,ms); if(ml>1){ mf/=ml; ms/=ml; }
     const tf=mf*(mf<0?.85:1)*sp, ts=ms*.9*sp;
     let wvx=f.Fx*tf+f.Rx*ts, wvz=f.Fz*tf+f.Rz*ts, gnpT=0;
@@ -1368,14 +1379,21 @@ function stepFighter(f,dt,t){
       if(el>.08){ const v=Math.min(2.4,el*6); wvx=ex/el*v; wvz=ez/el*v; } else { wvx=0; wvz=0; }
       gnpT=el<.35?1:0;
     }else f.gnpOn=false;
+    if(pinned){                                                                        // walk into the fence and you stop; only a sideways input steps along it
+      const vn=wvx*wn.x+wvz*wn.z;
+      if(vn>0){ const latx=wvx-wn.x*vn, latz=wvz-wn.z*vn, lat=Math.hypot(latx,latz);
+        wvx=latx; wvz=latz;
+        if(lat<vn*1.2){ wvx=0; wvz=0; } }                                            // pushing mostly INTO the fence: stand still, do not skate along it
+    }
     f.gnp+=(gnpT-f.gnp)*(1-Math.exp(-dt*7));
     f.vx=lerp(f.vx,wvx,1-Math.exp(-dt*15)); f.vz=lerp(f.vz,wvz,1-Math.exp(-dt*15));
     f.walk+=Math.hypot(f.vx,f.vz)/SC*dt*.06;
     const act=Math.abs(f.moveF)+Math.abs(f.moveS);
     // recovery: an empty bar comes back in about 6 seconds standing still, about 8 moving around, slower behind a held guard
-    let regen=(f.state==='idle'&&f.recover<=0&&act<.3&&f.duckIn<.5&&!f.blockIn)?20:f.blockIn?8:act>.3?15:12;
+    let regen=(f.state==='idle'&&f.recover<=0&&act<.3&&f.duckIn<.5&&!f.blockIn)?14:f.blockIn?7:act>.3?12:10;
     const sinceT=game.t-(f.lastThrowT||-9); regen*=sinceT<.7?0:sinceT<1.3?(sinceT-.7)/.6:1;      // no recovery while you keep throwing
-    const cd=f.stats.cardio||1; regen*=Math.sqrt(cd)*(.5+.5*f.hp.body.cur/100);      // a battered body refills stamina slower
+    const cd=f.stats.cardio||1; regen*=Math.sqrt(cd)*(.5+.5*f.hp.body.cur/100);
+    if(f.cl) regen*=.35;                                                          // nobody gets their wind back in a tie-up      // a battered body refills stamina slower
     f.stamina=clamp(f.stamina+(regen-(act*.4+f.duckIn*1.2)/cd)*dt,0,f.stamMax);      // the temporary bar only refills up to the permanent one
   }
   f.x+=(f.vx+f.kx)*dt; f.z+=(f.vz+f.kz)*dt;
@@ -1448,7 +1466,7 @@ function simulate(dt,t,active){
     if(f.state==='strike'&&f.strike&&(f.blockIn||f.duckIn||(isHuman(f)&&Math.abs(f.moveS)+Math.abs(f.moveF)>.7&&!f.buffer&&!qOf(f).length))&&(f.strike.phase==='ret'||f.strike.phase==='hold')){ f.strike=null; f.state='idle'; f.recover=0; f.buffer=null; if(isHuman(f)) qOf(f).length=0; }   // walking only cancels the tail when no combo is queued
     if(f.buffer&&f.state==='strike'&&f.strike&&f.strike.phase==='ret'&&(f.strike.hit||isHuman(f))&&gapLeft(f,f.buffer.key)<=0){
       const s=f.strike, k=(s.t-s.dw-s.de-s.def.hold)/(s.def.ret*s.tm);
-      if(k>.3){ f.strike=null; f.state='idle'; f.recover=0; }
+      if(k>.18){ f.strike=null; f.state='idle'; f.recover=0; }
     }
     if(f.buffer&&f.state==='idle'&&f.recover<=0&&f.stun<=0&&startStrike(f,f.buffer.key)) f.buffer=null;
   }
@@ -1510,6 +1528,7 @@ function resolveShoot(a,o,fromClinch){
   if(o.wob>.3) ch*=1.35; if(o.state==='strike'&&!kneeing) ch*=1.3; if(o.stun>0) ch*=1.25;
   if(spr) ch*=fromClinch?.45:.16; else if(cov) ch*=.75;
   if(kneeing) ch=0;
+  if(ringRoom(o.x,o.z)<.6) ch*=1.15;                                                    // his back is on the fence: nowhere left to step
   if(a.shoot) a.shoot=null; if(a.state==='shoot') a.state='idle';
   if(Math.random()<ch) takedownLand(a,o,fromClinch);
   else {                                                                                // stuffed: the shooter is left bent over and open
@@ -1524,7 +1543,7 @@ function takedownLand(a,o,fromClinch){
   // he has the legs: a short drive (both men moving, the other tipping backwards), then both go to the mat in a position
   if(a.cl) clinchBreak(a,'td');
   if(a.fs) a.fs.td++;
-  a.state='shoot'; a.shoot=null; a.tdDrive={t:0,fc:!!fromClinch}; o.strike=null; o.buffer=null; o.stun=Math.max(o.stun,.5); o.leanV-=6;
+  a.state='shoot'; a.shoot=null; a.tdDrive={t:0,fc:!!fromClinch,cage:ringRoom(o.x,o.z)<.75}; o.strike=null; o.buffer=null; o.stun=Math.max(o.stun,.5); o.leanV-=6;
   if(a.rd){ a.rd.td=(a.rd.td||0)+1; a.rd.dmg+=3; } a.landed++; a.rlanded++;
   popup({x:o.x,y:1.6,z:o.z},'TAKEDOWN','#f4c25b'); game.shake=Math.max(game.shake,5);
   sfx.react('ooh',.7); comm.ev('td',a,o); rumble(.5,220,a); rumble(.5,220,o);
@@ -1532,10 +1551,10 @@ function takedownLand(a,o,fromClinch){
 function tdDriveStep(a,dt){
   const d=a.tdDrive, o=a.opp; d.t+=dt;
   // he's got the legs: drive him back a couple of steps, his upper body tipping over the top, before the weight comes down
-  const k=Math.min(1,d.t/.5); a.moveF=.55; a.moveS=0; o.moveF=-.6; o.moveS=0; o.kx+=a.Fx*dt*4.2*(1-k*.6); o.kz+=a.Fz*dt*4.2*(1-k*.6); o.leanV-=dt*65; o.stun=Math.max(o.stun,.3);
-  if(d.t>=.5){ a.tdDrive=null; a.state='idle';
+  const dur=d.cage?.3:.5, k=Math.min(1,d.t/dur); a.moveF=.55; a.moveS=0; o.moveF=-.6; o.moveS=0; o.kx+=a.Fx*dt*(d.cage?1.4:4.2)*(1-k*.6); o.kz+=a.Fz*dt*(d.cage?1.4:4.2)*(1-k*.6); o.leanV-=dt*(d.cage?40:65); o.stun=Math.max(o.stun,.3);   // against the fence there is no room to drive: he goes down where he stands
+  if(d.t>=dur){ a.tdDrive=null; a.state='idle';
     const r=Math.random(), pos=d.fc?(r<.45?'half':r<.7?'side':'guard'):(r<.7*(1/(o.stats.tdd||1))?'guard':'half');
-    startGround(a,o,pos); }
+    o.cageTd=!!d.cage; startGround(a,o,pos); }
 }
 function clinchBreak(f,why){
   const o=f.opp; if(!f.cl&&!o.cl) return;
@@ -1581,14 +1600,15 @@ function grapplePost(dt){
       const dx=o.x-f.x, dz=o.z-f.z, d=Math.hypot(dx,dz)||1e-4;
       if(d>.64){ const p=Math.min(1,dt*12)*(d-.62); o.x-=dx/d*p*.7; o.z-=dz/d*p*.7; f.x+=dx/d*p*.3; f.z+=dz/d*p*.3; }
       o.x+=f.vx*dt*.9; o.z+=f.vz*dt*.9;                                                     // he drags the other man where he goes
-      tire(o,dt*1.6,dt*.25); tire(f,dt*.8,dt*.1);
+      const cage=ringRoom(o.x,o.z)<.6, press=cage?9:5;                            // the man on the fence carries more of the tie
+      tire(o,dt*press,dt*(cage?.7:.3)); tire(f,dt*1.2,dt*.05);
       if(o.clEsc>=1) clinchBreak(o,'escape');
       else if(f.clT>7&&game.t-Math.max(f.lastLandT||0,o.lastLandT||0)>2.5) clinchBreak(f,'ref');
       else if(f.state==='down'||o.state==='down'||f.wob>.6) clinchBreak(f,'kd');
     }
     if(f.state==='down'&&f.td){
       f.tdT+=dt; const held=o.gnp>.5;
-      f.esc+=dt*(held?.035:.6);
+      f.esc+=dt*(held?.035:.6)*(f.cageTd?.8:1);            // the fence helps the man on top hold him there
       if(o.rd&&held) o.rd.ctrl=(o.rd.ctrl||0)+dt;
       if(f.esc>=1&&!f.getting){ f.getting=true; comm.ev('escape',f,o); }
       else if(f.tdT>14&&game.t-(o.lastGnpT||0)>4&&!f.getting){ f.getting=true; popup({x:f.x,y:1.4,z:f.z},'STAND UP','#cfd8e2'); comm.ev('standup',o,f); }
@@ -2091,7 +2111,7 @@ function fireStrike(key,f){
     f.gnpOn=true; const k=(key==='elbow'||key==='elbowL'||key==='hkick'||key==='fknee')?'gnpE':((f.gnpAlt=!f.gnpAlt)?'gnpL':'gnpR');
     f.buffer={key:k,t:f.gnp>.6?.25:.9}; return;
   }
-  const Q=qOf(f); if(Q.length<5) Q.push(key);           // up to five taps are queued in order, so jab-cross-kick comes out as jab-cross-kick
+  const Q=qOf(f); if(Q.length<6) Q.push(key);           // up to five taps are queued in order, so jab-cross-kick comes out as jab-cross-kick
 }
 /* stick is read relative to the side-on camera: right = toward the right of the screen, up = into the screen */
 function localMove(mx,my,f){
@@ -2593,7 +2613,9 @@ for(const ev of ['pointerup','pointercancel']) addEventListener(ev,e=>{ for(cons
 /* ---------- tutorial: a guided practice fight against a dummy. Each step names the real button for whatever the player
    is holding (controller, keyboard or touch) and ticks off when it is done. Nobody can get hurt and the clock stands still. */
 let TUT=null;
-const tutDone=()=>{ try{ return localStorage.getItem('ringcraft.tutDone')==='1'; }catch(e){ return true; } };
+/* the tutorial opens by itself once, then lives in the main menu for anyone who wants it again */
+const tutSeen=()=>{ try{ return localStorage.getItem('ringcraft.seen')==='1'; }catch(e){ return true; } };
+const tutDone=()=>{ try{ return localStorage.getItem('ringcraft.tutDone')==='1'||localStorage.getItem('ringcraft.seen')==='1'; }catch(e){ return true; } };
 const tk=(pad,kbd,touch)=>INMODE==='pad'?pad:INMODE==='touch'?touch:kbd;
 const TSTEPS=[
   {id:'move',title:'Move',text:()=>tk('Push the LEFT STICK toward him.','Hold D (or the right arrow) to walk toward him.','Put your left thumb down on the left side of the screen and slide it right.'),
@@ -3973,7 +3995,7 @@ function renewCost(f){ return Math.round(f.salary*(1+Math.max(0,15-rankOf(f.id))
 function showGym(note){
   if(!gym){ showGymNew(); return; }
   const anyBooked=Object.keys(gym.booked).length>0;
-  const gEV=gym.ev!=null&&EVENTS[gym.ev]?EVENTS[gym.ev]:null;
+  const gEV=gym.ev!=null&&GEVENTS[gym.ev]?GEVENTS[gym.ev]:null;
   ov.innerHTML=`<div class="card gym">${gymHeader()}
     ${note?`<div class="quote"><p>${esc(note)}</p></div>`:''}
     ${gEV?`<div class="quote"><h3>${esc(gEV.t)}</h3><p>${esc(gEV.q)}</p></div><div class="row">${gEV.opts.map((o,i)=>`<button class="btn${i?' ghost':''}" data-gev="${i}" type="button">${esc(o.label)}</button>`).join('')}</div>`:''}
@@ -4074,7 +4096,7 @@ function gymFightDone(win,how,rd){
 }
 /* the gym's own between-fights dilemma */
 function gymEventPick(i){
-  const e=gym.ev!=null?EVENTS[gym.ev]:null, o=e&&e.opts[i]; if(!o) return;
+  const e=gym.ev!=null?GEVENTS[gym.ev]:null, o=e&&e.opts[i]; if(!o) return;
   gym.money+=(o.money||0); gym.fans=clamp(gym.fans+(o.fans||0),0,100);
   if(o.morale) for(const f of gym.roster) f.morale=clamp(f.morale+o.morale,0,100);
   if(o.pts&&gym.roster[0]) gym.roster[0].pts=Math.max(0,gym.roster[0].pts+o.pts);
@@ -4082,7 +4104,7 @@ function gymEventPick(i){
 }
 function advanceWeek(results){
   gym.booked={};
-  gym.ev=Math.random()<.5?Math.floor(Math.random()*EVENTS.length):null;
+  gym.ev=Math.random()<.5?Math.floor(Math.random()*GEVENTS.length):null;
   gym.money-=upkeep();
   for(const f of gym.roster){ if(f.inj>0) f.inj--; f.idle++; if(f.idle>2) f.morale=clamp(f.morale-4,0,100); }
   // the rest of the league fights too: neighbours in each division trade places now and then
@@ -4158,16 +4180,28 @@ const CAMPK={
   normal:{name:'Normal camp',txt:'Solid, balanced work. No surprises.'},
   hard:{name:'Hard camp',txt:'Big gains, but you may walk in with a niggle and less gas.',stamPen:6,wear:10,power:.05,cardio:.07}
 };
-/* dilemmas between fights: two choices, and every choice costs something */
+/* Dilemmas between fights: two choices, and every choice costs something.
+   In a career YOU are the fighter, so every problem is yours. In gym mode you are the coach, so the same kind of
+   problem is about one of your fighters. The two lists are kept apart for that reason. */
 const EVENTS=[
-  {t:'Trash talk',q:'Was heard running his mouth about the next opponent. The clip has 200,000 views.',
-    opts:[{label:'Apologise',fans:-3,morale:8,pts:1},{label:'Double down',fans:6,morale:-4,wear:8}]},
-  {t:'Short notice',q:'A fight is offered on three weeks notice. Short camp, decent money.',
-    opts:[{label:'Take it',money:12000,fans:5,morale:-5,wear:14},{label:'Turn it down',fans:-2,morale:4}]},
-  {t:'Sponsor week',q:'A local brand wants him in a commercial. It pays, but it eats a training week.',
-    opts:[{label:'Shoot it',money:9000,fans:4,pts:-1},{label:'Stay in the gym',pts:2,morale:3}]},
-  {t:'Late again',q:'He came to the gym late three times this week. The team has noticed.',
-    opts:[{label:'Fine him and talk',morale:-8,pts:1},{label:'Let it go',morale:5,fans:-1}]}
+  {t:'Trash talk',q:'You were heard running your mouth about the next opponent. The clip has 200,000 views.',
+    opts:[{label:'Apologise',fans:-3,pts:1},{label:'Double down',fans:6,wear:8}]},
+  {t:'Short notice',q:'Your manager rings: a fight on three weeks notice. Short camp, decent money.',
+    opts:[{label:'Take it',money:12000,fans:5,wear:14},{label:'Turn it down',fans:-2,pts:1}]},
+  {t:'Sponsor week',q:'A local brand wants you in a commercial. It pays, but it eats a training week.',
+    opts:[{label:'Shoot it',money:9000,fans:4,pts:-1},{label:'Stay in the gym',pts:2}]},
+  {t:'Late again',q:'You came to the gym late three times this week. Your coach wants an answer this morning.',
+    opts:[{label:'Take the fine and get to work',money:-4000,pts:2},{label:'Tell him the sessions are too early',fans:3,wear:6}]}
+];
+const GEVENTS=[
+  {t:'Trash talk',q:'One of your fighters has been running his mouth about a rival gym. The clip has 200,000 views.',
+    opts:[{label:'Tell him to apologise',fans:-3,morale:8,pts:1},{label:'Let him talk',fans:6,morale:-4}]},
+  {t:'Short notice',q:'A promoter offers one of your fighters a bout on three weeks notice. Short camp, decent money.',
+    opts:[{label:'Take the fight',money:12000,fans:5,morale:-5},{label:'Turn it down',fans:-2,morale:4}]},
+  {t:'Sponsor week',q:'A local brand wants one of your fighters in a commercial. It pays, but it eats a training week.',
+    opts:[{label:'Shoot it',money:9000,fans:4,pts:-1},{label:'Keep him in the gym',pts:2,morale:3}]},
+  {t:'Late again',q:'He came to the gym late three times this week. The rest of the team has noticed.',
+    opts:[{label:'Fine him and talk',money:2500,morale:-8,pts:1},{label:'Let it go',morale:5,fans:-1}]}
 ];
 function carNew(){
   const c=CC2;
@@ -4920,7 +4954,7 @@ function showMenu(){
   $('mset').onclick=()=>{ audioInit(); showSettings(); };
   $('mcred').onclick=()=>showCredits();
   /* first visit: the tutorial starts by itself, so nobody has to read a file to learn the controls */
-  if(!tutDone()&&!TUT&&!location.hash.includes('dbg')&&!showMenu._auto){ showMenu._auto=1; setTimeout(()=>{ if(!TUT&&!tutDone()){ try{ localStorage.setItem('ringcraft.seen','1'); }catch(e){} startTutorial(); } },700); }
+  if(!tutSeen()&&!TUT&&!location.hash.includes('dbg')&&!showMenu._auto){ showMenu._auto=1; setTimeout(()=>{ if(!TUT&&!tutSeen()){ try{ localStorage.setItem('ringcraft.seen','1'); }catch(e){} startTutorial(); } },700); }   // first visit only
   if($('mnewg')) $('mnewg').onclick=()=>{ ov.innerHTML='<div class="card narrow"><h3>New gym</h3><h2>Close '+esc(gym.name)+'?</h2><p>All your fighters, money and belts will be gone for good.</p><div class="row"><button class="btn" id="yes" type="button">Start over</button><button class="btn ghost" id="no" type="button">Keep it</button></div></div>';
     $('yes').onclick=()=>{ gym=null; try{ localStorage.removeItem(GYM_KEY); }catch(e){} showGymNew(); }; $('no').onclick=showMenu; };
 }
