@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.01 · 11 Dec 2026';
+const VER='v1.02 · 11 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1026,10 +1026,10 @@ const SD=k=>S[k]||(k==='knee'?S.kneeB:S.jab);           // 'knee' picks body or 
 function rhythmGap(pk,nk){
   const p=SD(pk).limb, n=SD(nk).limb, pf=p[0]==='F', nf=n[0]==='F';
   let g;
-  if(!pf&&!nf){ g=p!==n?.05:(pk==='jab'&&nk==='jab'?.08:.18); if(pk==='hook'&&nk==='hook') g=.3; if(pk==='upper'&&nk==='upper') g=.3; }
-  else if(!pf&&nf) g=n==='FR'?(p==='L'?.1:.08):(p==='R'?.08:.2);       // punches load the kicks: 1-2-rear kick and jab-cross-teep both flow
-  else if(pf&&!nf) g=pk==='hkick'?.26:.18;                              // the kicking foot has to land first
-  else g=p===n?.42:.3;                                                  // the same leg twice is still a real reset: it has to land and reload
+  if(!pf&&!nf){ g=p!==n?.04:(pk==='jab'&&nk==='jab'?.06:.14); if(pk==='hook'&&nk==='hook') g=.24; if(pk==='upper'&&nk==='upper') g=.24; }
+  else if(!pf&&nf) g=n==='FR'?(p==='L'?.08:.06):(p==='R'?.06:.16);       // punches load the kicks: 1-2-rear kick and jab-cross-teep both flow
+  else if(pf&&!nf) g=pk==='hkick'?.2:.14;                               // the kicking foot has to land first
+  else g=p===n?.34:.26;                                                 // the same leg twice is still a real reset: it has to land and reload
   if(nk==='hkick') g+=.02;
   if(SD(pk).spin) g+=.25; if(SD(nk).spin) g+=.1;
   return g;
@@ -1041,9 +1041,9 @@ function gapLeft(f,key){
   if(!f.lastKey||isGnp(key)||isGnp(f.lastKey)) return 0;
   const since=f.clk-f.lastImp; if(since>CHAIN_WIN+.6) return 0;
   const n=since<CHAIN_WIN?f.chainN+1:1;
-  let g=rhythmGap(f.lastKey,key)*1.18*(1+.12*Math.max(0,n-6))*(f.cl?.7:1);     // short strikes in the clinch flow faster
-  if(n>=9) g+=.3;                                                      // a long, varied combination can run on: the tank stops it, not a timer
-  const used=since<CHAIN_WIN&&f.chainKeys?f.chainKeys.filter(k=>k===key).length:0; if(used>=2) g+=.09*(used-1);   // the same strike over and over costs cardio more than it costs time                                                      // four-shot combos flow; a fifth needs you to reset                                                     // three-shot combos, then reset your feet                                                      // after four in a row you have to reset your feet
+  let g=rhythmGap(f.lastKey,key)*(1+.08*Math.max(0,n-8))*(f.cl?.7:1);          // short strikes in the clinch flow faster
+  if(n>=12) g+=.25;                                                      // a long, varied combination can run on: the tank stops it, not a timer
+  const used=since<CHAIN_WIN&&f.chainKeys?f.chainKeys.filter(k=>k===key).length:0; if(used>=2) g+=.07*(used-1);   // the same strike over and over costs cardio more than it costs time                                                      // four-shot combos flow; a fifth needs you to reset                                                     // three-shot combos, then reset your feet                                                      // after four in a row you have to reset your feet
   return g-since;
 }
 function startStrike(f,key){
@@ -1075,7 +1075,7 @@ function startStrike(f,key){
   if(!isGnp(key)){
     const rep=(f.lastThrowKey===key&&game.t-(f.lastThrowT||-9)<CHAIN_WIN+.45)?(f.repN||1)+1:1; f.repN=rep; f.lastThrowKey=key;
     f.outLog=(f.outLog||[]).filter(x=>game.t-x<5); f.outLog.push(game.t);
-    const C=d.st*1.6*(1+.12*Math.max(0,f.chainN-3))*(1+.05*Math.max(0,f.outLog.length-8))*(1+.3*Math.min(3,Math.max(0,rep-2)));   // base cost; the same strike again and again adds up to +90%
+    const C=d.st*2.5*(1+.12*Math.max(0,f.chainN-3))*(1+.05*Math.max(0,f.outLog.length-8))*(1+.3*Math.min(3,Math.max(0,rep-2)));   // base cost; the same strike again and again adds up to +90%
     f.strike.cost=C; f.strike.rep=rep; tire(f,C*.45,0);
     if(f.stamina<=.5){ f.gasT=game.t; if(game.t-(f.gasPop||-9)>4){ f.gasPop=game.t; popup({x:f.x,y:2.0,z:f.z},'GASSED','#ffb347'); } } }      // empty tank: arms like lead for a moment after this one
   f.lastThrowT=game.t;
@@ -1093,12 +1093,15 @@ function strikePos(f){
   }
   const stop=s.hold||tg;                                  // a landed strike stops at the point of contact; it does not travel on through the head
   if(s.phase==='hold') return {x:stop.x,y:stop.y,z:stop.z};
-  return mix3(stop,rest,eIO(clamp((s.t-s.dw-s.de-d.hold)/(d.ret*s.tm),0,1)));
+  return mix3(stop,rest,eIO(clamp((s.t-s.dw-s.de-(s.dh||d.hold))/(s.dr||d.ret*s.tm),0,1)));
 }
 function updateStrike(f,dt){
   const s=f.strike; if(!s) return;
   const d=s.def, o=f.opp; s.t+=dt;
-  const dw=s.dw, de=s.de, dh=d.hold, dr=d.ret*s.tm, t=s.t;
+  /* combo snap: once the shot has landed, a queued follow-up pulls the arm back sooner instead of leaving the glove
+     hanging out there. Nothing changes on a miss: a miss still has to be paid for in full. */
+  const snap=!!(s.hit&&(f.buffer||(qOf(f)&&qOf(f).length)));
+  const dh=s.dh=(snap?d.hold*.35:d.hold), dr=s.dr=(snap?d.ret*s.tm*.8:d.ret*s.tm), dw=s.dw, de=s.de, t=s.t;
   if(!s.locked){ s.aim=aimTarget(f,d); if(t>=dw*.35) s.locked=true; }      // aim locks early: a slip after the wind-up is not tracked
   if(t<dw){ s.phase='wind'; }
   else if(t<dw+de){ if(s.phase!=='ext'){ s.phase='ext'; if(!f.cl){ f.kx+=f.Fx*d.lunge*SC; f.kz+=f.Fz*d.lunge*SC; } sfx.whoosh(d.pw); if(f.cl==='att'&&/^knee/.test(s.key)){ o.leanV+=5; o.hd.vy-=90*SC; } } }   // in the tie he yanks the head down into the knee
@@ -1107,7 +1110,7 @@ function updateStrike(f,dt){
   else {
     f.strike=null; f.state='idle';
     f.recover=Math.max(f.recover,d.rec+(s.hit?0:d.pen));
-    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.6:2.1, C=s.cost||d.st*1.6; tire(f,C*(mul-.45),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
+    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.9:2.3, C=s.cost||d.st*2.5; tire(f,C*(mul-.45),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
       if(ev&&o.state==='idle'&&!o.gpos){ o.cWin=Math.max(o.cWin||0,.55); if(d.pw>.75&&Math.random()<.55) popup({x:o.pose.head.x,y:o.pose.head.y+.5,z:o.pose.head.z},dk?'DUCKED':'SLIPPED','#7fe3a8'); }   // a clean evade is your moment to answer
       if(!isGnp(s.key)&&o.state!=='down'&&hdist(f,o)<1.6) comm.miss(f,o,s.key,sl?'slip':dk?'duck':null); }
     return;
@@ -1158,7 +1161,7 @@ function resolveHit(a,o,s,pos,z){
   if(a.fs&&!blocked){ const F=a.fs; F.lnd++; F.sigL++; if(d.zone==='head') F.hL++; else if(d.zone==='body') F.bL++; else F.lL++; }
   if(a.rd){ if(!blocked){ const LK=a.rd.lk||(a.rd.lk={}); LK[s.key]=(LK[s.key]||0)+1; } else a.rd.blk=(a.rd.blk||0)+1; }
   if(a.rd&&!blocked){ a.rd.dmg+=dmg*zm; if(pw>.85) a.rd.sig++; }
-  { const C=s.cost||d.st*1.6, mul=blocked?1.35:.9; tire(a,C*(mul-.45),C*mul*.012); }          // the rest of the cost: a landed shot is cheap, a blocked one is not
+  { const C=s.cost||d.st*2.5, mul=blocked?1.4:.9; tire(a,C*(mul-.45),C*mul*.012); }          // the rest of the cost: a landed shot is cheap, a blocked one is not
   if(!blocked) a.lastLandT=game.t;
   if(o.state==='shoot'&&!blocked&&(d.zone==='head'||pw>.7)){ o.state='idle'; o.shoot=null; o.stun=Math.max(o.stun,.5); popup({x:o.x,y:1.6,z:o.z},'STUFFED','#7fe3a8'); }   // caught coming in
   let ax=o.x-a.x, az=o.z-a.z; const al=Math.hypot(ax,az)||1; ax/=al; az/=al;
@@ -1390,7 +1393,7 @@ function stepFighter(f,dt,t){
     f.walk+=Math.hypot(f.vx,f.vz)/SC*dt*.06;
     const act=Math.abs(f.moveF)+Math.abs(f.moveS);
     // recovery: an empty bar comes back in about 6 seconds standing still, about 8 moving around, slower behind a held guard
-    let regen=(f.state==='idle'&&f.recover<=0&&act<.3&&f.duckIn<.5&&!f.blockIn)?14:f.blockIn?7:act>.3?12:10;
+    let regen=(f.state==='idle'&&f.recover<=0&&act<.3&&f.duckIn<.5&&!f.blockIn)?10:f.blockIn?6:act>.3?9:8;
     const sinceT=game.t-(f.lastThrowT||-9); regen*=sinceT<.7?0:sinceT<1.3?(sinceT-.7)/.6:1;      // no recovery while you keep throwing
     const cd=f.stats.cardio||1; regen*=Math.sqrt(cd)*(.5+.5*f.hp.body.cur/100);
     if(f.cl) regen*=.35;                                                          // nobody gets their wind back in a tie-up      // a battered body refills stamina slower
@@ -1465,8 +1468,8 @@ function simulate(dt,t,active){
   for(const f of fs){
     if(f.state==='strike'&&f.strike&&(f.blockIn||f.duckIn||(isHuman(f)&&Math.abs(f.moveS)+Math.abs(f.moveF)>.7&&!f.buffer&&!qOf(f).length))&&(f.strike.phase==='ret'||f.strike.phase==='hold')){ f.strike=null; f.state='idle'; f.recover=0; f.buffer=null; if(isHuman(f)) qOf(f).length=0; }   // walking only cancels the tail when no combo is queued
     if(f.buffer&&f.state==='strike'&&f.strike&&f.strike.phase==='ret'&&(f.strike.hit||isHuman(f))&&gapLeft(f,f.buffer.key)<=0){
-      const s=f.strike, k=(s.t-s.dw-s.de-s.def.hold)/(s.def.ret*s.tm);
-      if(k>.18){ f.strike=null; f.state='idle'; f.recover=0; }
+      const s=f.strike, k=(s.t-s.dw-s.de-(s.dh||s.def.hold))/(s.dr||s.def.ret*s.tm);
+      if(k>.1){ f.strike=null; f.state='idle'; f.recover=0; }
     }
     if(f.buffer&&f.state==='idle'&&f.recover<=0&&f.stun<=0&&startStrike(f,f.buffer.key)) f.buffer=null;
   }
@@ -2111,7 +2114,7 @@ function fireStrike(key,f){
     f.gnpOn=true; const k=(key==='elbow'||key==='elbowL'||key==='hkick'||key==='fknee')?'gnpE':((f.gnpAlt=!f.gnpAlt)?'gnpL':'gnpR');
     f.buffer={key:k,t:f.gnp>.6?.25:.9}; return;
   }
-  const Q=qOf(f); if(Q.length<6) Q.push(key);           // up to five taps are queued in order, so jab-cross-kick comes out as jab-cross-kick
+  const Q=qOf(f); if(Q.length<8) Q.push(key);           // up to five taps are queued in order, so jab-cross-kick comes out as jab-cross-kick
 }
 /* stick is read relative to the side-on camera: right = toward the right of the screen, up = into the screen */
 function localMove(mx,my,f){
