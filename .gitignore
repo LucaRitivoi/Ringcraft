@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Xcode user-specific & build files
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.build/
+
+# Local tooling
+skills/
