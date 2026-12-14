@@ -314,7 +314,7 @@ table.fstats td:first-child{text-align:left;color:var(--gold)}table.fstats th.b{
 'use strict';
 /* ---------- constants & helpers ---------- */
 const SC=0.0075;                                   // metres per old sim unit (strike table is still written in those units)
-const HIP_H=.81, TORS=.615, NECKL=.30, MIN_SEP=.85, ROUND_T=300, CLOCK_K=2, ROUNDS=3, RLIM=3.85;
+const HIP_H=.81, TORS=.615, NECKL=.30, MIN_SEP=.85, ROUND_T=300, CLOCK_K=2, ROUNDS=3, RLIM=4.75;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a);
 const eIn=t=>t*t, eOut=t=>1-(1-t)*(1-t), eIO=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
 const hyp=Math.hypot, mix=(a,b,k)=>({x:lerp(a.x,b.x,k),y:lerp(a.y,b.y,k)});
@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.09 · 14 Dec 2026';
+const VER='v1.10 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -2751,7 +2751,7 @@ function tutTick(dt){
 
 /* ---------- retro pixel renderer: the 3D fight is projected onto a small pixel canvas and drawn in chunky sprites ---------- */
 const glc=$('gl'), PX=glc.getContext('2d',{alpha:false}); const gl=true; let glLost=false;
-const CAGE_A=4.3;
+const CAGE_A=5.2;
 const cam={yaw:0,init:false,rk:0,erk:0,cx:0,cz:0,S:36,x:0,y:0,z:0};
 const perf={ema:16.7,cnt:0,rs:1,max:1,fps:60,js:0};
 const Q={mode:'pixel'}; function setQuality(){}
