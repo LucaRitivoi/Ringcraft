@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.05 · 14 Dec 2026';
+const VER='v1.06 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -384,6 +384,20 @@ for(const k in S) S[k].st*=.5;
 /* the hand needs a little longer to get out and back. At the game's frame rate the old reach crossed the gap in
    three or four frames, which read as a twitch rather than a punch. */
 for(const k in S){ S[k].wind*=1.15; S[k].ext*=1.4; }
+/* strike pace: speed matched to power and size. A jab is a flick; a spinning heel kick is a whole body turn.
+   [wind, ext, hold, ret]. Heavier and longer the shot, the longer it loads, stays out and comes back. */
+const PACE={
+  jab:[.05,.07,.07,.11], cross:[.09,.09,.07,.16], body:[.10,.09,.07,.16], bodyL:[.09,.085,.07,.15],
+  hook:[.10,.09,.07,.15], hookR:[.14,.10,.07,.18], upper:[.12,.09,.07,.16], upperL:[.10,.085,.07,.15],
+  bhookL:[.11,.09,.07,.16], bhookR:[.13,.10,.07,.17], overhand:[.14,.10,.06,.19], superman:[.17,.10,.05,.22],
+  elbow:[.07,.075,.06,.13], elbowL:[.07,.075,.06,.13],
+  leg:[.16,.12,.06,.20], legL:[.13,.11,.06,.17], teep:[.12,.11,.06,.17],
+  bkick:[.18,.13,.05,.22], bkickL:[.15,.12,.05,.19], hkick:[.26,.16,.05,.26], hkickL:[.22,.15,.05,.23],
+  sbk:[.28,.15,.05,.28], shsk:[.30,.16,.05,.28], shk:[.32,.17,.05,.30],
+  kneeB:[.10,.09,.06,.15], kneeH:[.12,.10,.06,.17], fknee:[.18,.11,.05,.21],
+  gnpL:[.05,.075,.04,.12], gnpR:[.06,.08,.04,.13], gnpE:[.09,.08,.04,.15]
+};
+for(const k in PACE){ const d=S[k]; if(!d) continue; const q=PACE[k]; d.wind=q[0]; d.ext=q[1]; d.hold=q[2]; d.ret=q[3]; }
 
 /* ---------- game state & fighter ---------- */
 const game={state:'menu',round:1,time:ROUND_T,hitstop:0,shake:0,slow:1,zoomK:0,popups:[],parts:[],introT:0,endT:0,cards:[],result:null,t:0,s:0,fightCall:false,hintT:0,energy:0};
@@ -2878,7 +2892,7 @@ function proj(p,o){
   const u=dx*cy+dz*sy, v=-(dx*-sy+dz*cy);                     // u: along the fighters' line (screen right), v: away from the viewer
   o=o||PRJ;
   if(cam.persp){ const s=cam.S*cam.persp/Math.max(.25,cam.persp+v); o.x=PW/2+u*s; o.y=cam.hor-(p.y-cam.eye)*s; o.v=v; o.s=s; return o; }   // walkouts: a real eye-level camera with perspective
-  o.x=PW/2+u*cam.S; o.y=PH*.74-p.y*cam.S-v*cam.S*.42; o.v=v; return o;
+  o.x=PW/2+u*cam.S; o.y=PH*.70-p.y*cam.S-v*cam.S*.17; o.v=v; return o;
 }
 function updateCamera(raw){
   if(!cam.init) camYaw(0);
@@ -2892,7 +2906,7 @@ function updateCamera(raw){
   const live=game.state==='fight';
   const pr=live?clamp(P.wob*1.1+Math.max(0,(P.rock-55)/45)*.5,0,1):0, erk=live?clamp(E.wob,0,1):0;
   cam.rk=lerp(cam.rk,pr,1-Math.exp(-raw*(pr>cam.rk?6:1.5))); cam.erk=lerp(cam.erk,erk,1-Math.exp(-raw*3));
-  const want=clamp(PW*.5/(sep+2.6),portrait?30:28,portrait?52:46)*(1+.1*cam.erk)*(1+clamp(game.zoomK,0,1)*.04);
+  const want=clamp(PW*.70/(sep+2.2),portrait?38:36,portrait?62:60)*(1+.1*cam.erk)*(1+clamp(game.zoomK,0,1)*.04);   // closer to the action than before, and flatter
   cam.S=lerp(cam.S,want,1-Math.exp(-raw*3));
 }
 
