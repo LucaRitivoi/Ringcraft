@@ -168,3 +168,17 @@ ringcraft.story = {
 Realistic, heavy on drama, happy ending. In the spirit of Southpaw: the drama is in the rooms, not in the cage. Death and injury happen off screen and are told in text.
 
 The full chapter script is in `story-mode-script.md`: the lines, the eight choices, the ten opponents and both Bendor fights. Nothing is in the game yet.
+
+## v1.07 — the scenes are animated
+
+Each chapter now opens as a short scene, not a card of text.
+
+- Two people stand in a room that fits the chapter: hall, gym, office, bedroom.
+- They are drawn with the game person sprite: coach, mother, sister, Black, Ward, Bendor.
+- The shot creeps in slowly. It fades from black and back to black.
+- One line at a time at the bottom, typed out, with the speaker name.
+- Tap, space or enter shows the whole line, then the next line. It also plays on its own.
+- When the scene ends, the choice card opens without the same lines again.
+- A scene plays one time only. The story save remembers it.
+
+Still text only: the after-fight card, the two endings, the walk-away text.

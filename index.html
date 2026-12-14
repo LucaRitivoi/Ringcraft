@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.06 · 14 Dec 2026';
+const VER='v1.07 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -3123,6 +3123,7 @@ function pbar(x,y,w,h,v,col,right,bg){ const g=PX; g.fillStyle=bg||'#1a1d26'; g.
 /* ----- frame ----- */
 function render(raw){
   updateGpad();
+  if(game.state==='sc'){ drawStoryScene(raw); glc.style.transform=''; cam.tf=''; return; }
   if(game.state==='walkout'&&game.sh){ drawWalkout(raw); glc.style.transform=''; cam.tf=''; return; }
   updateCamera(raw);
   refTick(Math.min(raw,.1)); annTick(raw);
@@ -4479,63 +4480,166 @@ function storyYou(){
     look:{skin:SKINS[STORY.skin],hair:HAIRS[STORY.hair],beard:STORY.beard,bald:STORY.bald,trunks:TRUNKS[STORY.tr],seed:7},stats:st,bulk:divOf('hw').bulk,div:'hw'};
 }
 const SCH=[
- {t:'Small hall',where:'Sports hall · 300 seats',
+ {t:'Small hall',where:'Sports hall · 300 seats',sc:{bg:'hall',o:'clav'},
   lines:[['','The purse is 2,000 dollars. Nora needs school shoes.'],['CLAVICULAR','You are not nervous. You are early. That is all this is.'],['RUTH','I paid Clavicular this month, so win. He needs a roof.'],['','She cleaned that gym floor for a year with a bad back. You remember every Sunday.']],
   choice:{q:'How do you walk out?',opts:[{t:'Quiet, head down',stam:1},{t:'Play to the crowd',fans:5}]},
   fight:{id:'pavlov'},
   after:[['','Pavlov drops his right hand when he steps in. You drop him in the second.'],['CLAVICULAR','You fight like a man with a house payment. Good.']]},
- {t:'The Proving Ground',where:'Cable show · half-full arena',
+ {t:'The Proving Ground',where:'Cable show · half-full arena',sc:{bg:'hall',o:'black'},
   lines:[['BLACK','Win tonight and we sign you. Finish him and we sign you faster.'],['RUTH','They will hand you a paper when you are happy and tired. Read it out loud to Clavicular.'],['CLAVICULAR','Finish him in the first round. That is the whole deal.']],
   choice:{q:'The contract',opts:[{t:'Read every line',flag:'read'},{t:'Sign it and go home',cash:2000}]},
   fight:{id:'renner'},
   after:[['','Signed. Clavicular reads the paper later and says only: Five fights. Fine. We will be careful.']]},
- {t:'Iron Circuit',where:'Casino ballroom · first main event',
+ {t:'Iron Circuit',where:'Casino ballroom · first main event',sc:{bg:'hall',o:'ward'},
   lines:[['WARD','Four fights, four wins, four tomato cans. I have been calling your name for a year.'],['CLAVICULAR','He is loud because he is good. Do not let him make it a street fight.']],
   choice:{q:'Ward will not stop talking',opts:[{t:'Say nothing',flag:'quiet'},{t:'Say it back',fans:8}]},
   fight:{id:'ward',rec:[6,0]},
   after:[['','Split decision. Ward in the corridor: Again. Soon.'],['','He means it.']]},
- {t:'First ranked man',where:'Ringcraft FC · early preliminaries',
+ {t:'First ranked man',where:'Ringcraft FC · early preliminaries',sc:{bg:'gym',o:'clav'},
   lines:[['CLAVICULAR','He will try to take you down. Everybody tries when they feel your hands.'],['RUTH','Three thousand from the show, and his roof still leaks. First bill, every time, is the roof.']],
   choice:{q:'What do you work on?',opts:[{t:'Wrestling',camp:'wrestling'},{t:'Striking',camp:'striking'},{t:'Study the tape',camp:'study'}]},
   fight:{id:'lambert',rec:[18,4]},
   afterW:[['CLAVICULAR','Four and nothing. Now they know your name.']],
   afterL:[['CLAVICULAR','First loss. Same as after your first win: now we know.']]},
- {t:'The call',where:'Dana Black office',
+ {t:'The call',where:'Dana Black office',sc:{bg:'office',o:'black'},
   lines:[['BLACK','Bendor needs an opponent. Six weeks. It is early. It is also the only offer like this you will ever get.'],['CLAVICULAR','He will hurt you. Not beat you. Hurt you.'],['NORA','If you say no, do we lose the house?'],['RUTH','Do not tell me you are doing this for us. I worked nights my whole life. I did not need a belt.']],
   choice:{q:'The offer',opts:[{t:'Take the fight now',flag:'now'},{t:'Ask for a full camp',flag:'wait'}]},
   fight:{id:'moala',rec:[13,2],rounds:5},
   after:[['','Five and nothing. The belt is one fight away and it does not feel real.']]},
- {t:'Bendor',where:'Title fight · 5 rounds',
+ {t:'Bendor',where:'Title fight · 5 rounds',sc:{bg:'hall',o:'bendor'},
   lines:[['BLACK','Smile. You are on the poster.'],['CLAVICULAR','Whatever happens in there, you come back to this corner.'],['','The media have you winning. So do you. He has not lost since before you were born.'],['BENDOR','Good luck. I mean that.']],
   fight:{id:'bendor',rec:[67,0],rounds:5,title:1,boss:1},
   after:[['','The lights. The ceiling. A voice you cannot hear.'],['','Hospital. Medical suspension. A text from Dana Black: we will talk when you are ready.'],['NORA','I am not crying. Somebody has to be calm.'],['CLAVICULAR','You are 21. You have a whole life. That is the truth and it is also the worst thing I can say to you.']]},
- {t:'The four years',where:'No fight',
+ {t:'The four years',where:'No fight',sc:{bg:'room',o:'ruth'},
   lines:[['','You work nights on the door of a club. The roof at the gym still leaks.'],['','Ruth has a stroke in the second year. She still asks about the record.'],['RUTH','Five and nothing.'],['','Five and one, Mum. The one did not count.'],['RUTH','It counted. That is why you have to go again.'],['','She dies in the spring, in her sleep, with Nora holding her hand.'],['CLAVICULAR','I will tape your hands one more time. One. Then I am too old.']],
   choice:{q:'Nora asks you a question',opts:[{t:'Come back',flag:'back'},{t:'Walk away for good',end:'walk'}]}},
- {t:'Five hundred people',where:'Small hall again',
+ {t:'Five hundred people',where:'Small hall again',sc:{bg:'hall',o:'clav'},
   lines:[['CLAVICULAR','Do not be the man you were. He is gone. Be the man you are.'],['NORA','I am not watching from the corridor. I am in the front row. With her scarf.']],
   choice:{q:'What does the camp work on?',opts:[{t:'Push the pace',camp:'striking'},{t:'Protect the chin',camp:'wrestling'}]},
   fight:{id:'semenov',rec:[20,12]},
   afterW:[['','Six and one. The phone rings the next morning.']],
   afterL:[['CLAVICULAR','Now we know. The phone is quiet for two weeks, then Dana Black calls anyway.']]},
- {t:'Ward, again',where:'Ringcraft FC · main card',
+ {t:'Ward, again',where:'Ringcraft FC · main card',sc:{bg:'hall',o:'ward'},
   lines:[['WARD','Four years. I waited. I want the version of you that beat me, not the one Bendor broke.'],['CLAVICULAR','He is faster than you remember. You are slower than you think. Use your head.']],
   fight:{id:'ward',rec:[22,2],rounds:5},
   after:[['','Seven and one. Ward holds your hand up with his own, and the crowd understands.']]},
- {t:'The shortcut',where:'Dana Black office, again',
+ {t:'The shortcut',where:'Dana Black office, again',sc:{bg:'office',o:'black'},
   lines:[['BLACK','Kozak is hurt and he will not say it. Three weeks. Win, and Bendor is next. Lose, and I have no use for you.'],['CLAVICULAR','Three weeks is not a camp. It is a prayer.']],
   choice:{q:'Three weeks',opts:[{t:'Take it hurt',wear:12},{t:'Ask for more time',cash:-10000}]},
   fight:{id:'kozak',rec:[20,3],rounds:5},
   after:[['KOZAK','He is not the same man he was. Nobody is, after four years. Go and see.']]},
- {t:'The camp',where:'Six weeks',
+ {t:'The camp',where:'Six weeks',sc:{bg:'gym',o:'clav'},
   lines:[['CLAVICULAR','Every round, I want you to hear my voice. In the fight you will not hear it, and you will still need it.'],['BLACK','The doctor will sign anything if the number is right. One injection and the ribs hold.'],['CLAVICULAR','No. I have watched one of my fighters go in broken. Not this one.'],['NORA','I do not need you to win. I need you to come home and eat something.']],
   choice:{q:'The injection',opts:[{t:'Take it',flag:'needle'},{t:'Refuse it',wear:6}]}},
- {t:'Daniel Bendor',where:'Title fight · 5 rounds',
+ {t:'Daniel Bendor',where:'Title fight · 5 rounds',sc:{bg:'hall',o:'bendor'},
   lines:[['','Clavicular is last out, limping. Nora is in the front row with her scarf.'],['BENDOR','You earned this one. I did not give you the first one.'],['CLAVICULAR','One round at a time. That is all any fight has ever been.']],
   fight:{id:'bendor',rec:[71,0],rounds:5,title:1},
   afterW:[['','AND NEW. Bendor takes the belt off himself and puts it over your shoulder.'],['BENDOR','Write five and one in the book. She would want the last page used.']],
   afterL:[['BENDOR','He is the toughest man I have fought.'],['','You go back to the corner, where Clavicular is waiting.']]}
 ];
+/* ----- the animated scenes: a staged cutscene in the pixel window, not a wall of text -----
+   Two back-lit figures, a room, a slow camera, and one line at a time at the bottom. Tap (or wait) to go on.
+   Nothing here touches the fight: it is drawn in screen space in the same low-resolution pixel buffer. */
+const SC_O={clav:{h:1.02,w:1.18},ruth:{h:.93,w:1.04},nora:{h:.86,w:.9},ward:{h:1,w:1},black:{h:.98,w:1.02},bendor:{h:1.05,w:1.12},none:{h:1,w:1}};
+let SN=null;
+function startSceneStory(ch,done){
+  SN={bg:(ch.sc&&ch.sc.bg)||'room',o:(ch.sc&&ch.sc.o)||'none',lines:ch.lines.slice(),i:0,T:0,done,title:ch.t,where:ch.where||''};
+  game.state='sc'; ov.hidden=true; ctl.hidden=true; pauseBtn.hidden=true; viewBtn.hidden=true; muteBtn.hidden=true;
+  audioInit(); try{ sfx.react('pop',.15); }catch(e){}
+}
+function scEst(line){ return 1.6+line[1].length*.052; }
+function scNext(){
+  if(!SN) return;
+  const l=SN.lines[SN.i];
+  if(l&&SN.T<scEst(l)*.8){ SN.T=scEst(l)*.8; return; }        // first tap: show the whole line
+  SN.i++; SN.T=0;
+  if(SN.i>=SN.lines.length) scEnd();
+}
+function scEnd(){ const d=SN&&SN.done; SN=null; game.state='menu'; if(d) d(); }
+function scTick(raw){
+  if(!SN) return; SN.T+=raw;
+  const l=SN.lines[SN.i]; if(!l) { scEnd(); return; }
+  if(SN.T>scEst(l)+2.4) scNext();                              // it also plays on its own, like a film
+}
+function scBack(id,T){
+  const g=PX, w=PW, h=PH;
+  g.fillStyle='#05070d'; g.fillRect(0,0,w,h);
+  if(id==='gym'){
+    g.fillStyle='#131b2c'; g.fillRect(0,h*.16,w,h*.84);
+    g.fillStyle='#1b2740'; for(let x=0;x<w;x+=34) g.fillRect(x,h*.16,2,h*.56);
+    g.fillStyle='rgba(130,170,255,.09)'; g.fillRect(w*.06,h*.12,w*.19,h*.34);
+    g.fillStyle='#1a2438'; g.fillRect(w*.83,h*.26,24,58); g.fillRect(w*.845,h*.16,2,h*.12);
+    g.fillStyle='#151f33'; g.fillRect(0,h*.72,w,h*.28); g.fillStyle='#243250'; g.fillRect(0,h*.72,w,2);
+    g.fillStyle='#0e1626'; g.fillRect(w*.9,h*.5,w*.1,h*.22);
+  } else if(id==='office'){
+    g.fillStyle='#121a2c'; g.fillRect(0,0,w,h);
+    g.fillStyle='#1b2440'; g.fillRect(0,h*.12,w,h*.5);
+    for(let x=0;x<w;x+=52) g.fillRect(x,h*.12,3,h*.5);
+    g.fillStyle='rgba(160,200,255,.10)'; g.fillRect(w*.58,h*.1,w*.38,h*.5);
+    for(let i=0;i<40;i++){ const x=w*.6+((i*37)%Math.floor(w*.34)), y=h*.14+((i*53)%Math.floor(h*.4)); g.fillStyle=(i%5?'#20304f':'#3a5a8f'); g.fillRect(x,y,2,2); }
+    g.fillStyle='#151d30'; g.fillRect(0,h*.66,w,h*.34);
+    g.fillStyle='#22304d'; g.fillRect(w*.28,h*.6,w*.5,6); g.fillRect(w*.31,h*.66,4,h*.16); g.fillRect(w*.74,h*.66,4,h*.16);
+  } else if(id==='room'){
+    g.fillStyle='#101728'; g.fillRect(0,0,w,h);
+    g.fillStyle='rgba(210,225,255,.13)'; g.fillRect(w*.62,h*.1,w*.28,h*.4);
+    g.fillStyle='#0d1526'; for(let y=0;y<h*.4;y+=7) g.fillRect(w*.62,h*.1+y,w*.28,2);
+    g.fillStyle='#121a2b'; g.fillRect(0,h*.68,w,h*.32);
+    g.fillStyle='#1a2438'; g.fillRect(w*.1,h*.52,w*.26,h*.03); g.fillRect(w*.12,h*.55,3,h*.13); g.fillRect(w*.33,h*.55,3,h*.13);
+    g.fillStyle='rgba(255,205,120,.16)'; g.beginPath(); g.ellipse(w*.48,h*.42,26,26,0,0,6.283); g.fill();
+  } else {
+    g.fillStyle='#0d1424'; g.fillRect(0,0,w,h);
+    g.fillStyle='#16203a'; g.fillRect(0,h*.1,w,h*.62);
+    for(let i=0;i<90;i++){ const x=(i*61)%w, y=h*.12+((i*29)%Math.floor(h*.3)); g.fillStyle=(i%9?'#1b2f52':'#3d6ea8'); g.fillRect(x,y,2,3); }
+    g.fillStyle='#131d31'; g.fillRect(0,h*.7,w,h*.3); g.fillStyle='#243350'; g.fillRect(0,h*.7,w,2);
+    g.fillStyle='#1a2740'; g.fillRect(w*.18,h*.2,w*.64,3);
+  }
+  const vg=g.createRadialGradient(w/2,h*.5,h*.2,w/2,h*.5,w*.75); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.6)'); g.fillStyle=vg; g.fillRect(0,0,w,h);
+}
+/* the cast of the cutscenes, drawn with the game's own person rig */
+const SCLOOK={
+  clav:{skin:[206,160,128],hair:[150,148,142],beard:true,trunks:[20,20,26],glove:[206,160,128],shirt:[40,46,60],pants:[24,26,34],shoe:[12,12,16]},
+  ruth:{skin:[210,168,136],hair:[126,120,114],trunks:[20,20,26],glove:[210,168,136],shirt:[118,72,66],pants:[34,32,40],shoe:[16,16,20]},
+  nora:{skin:[214,172,140],hair:[52,36,26],trunks:[20,20,26],glove:[214,172,140],shirt:[80,112,142],pants:[30,34,44],shoe:[16,16,20]},
+  ward:{skin:[88,58,42],hair:[22,16,12],trunks:[20,20,26],glove:[88,58,42],shirt:[196,64,52],pants:[24,24,30],shoe:[14,14,18]},
+  black:{skin:[206,160,128],hair:[38,26,18],trunks:[20,20,26],glove:[206,160,128],shirt:[30,32,40],pants:[22,24,30],shoe:[12,12,14],front:[238,238,244],tie:[64,72,96]},
+  bendor:{skin:[226,186,158],hair:[78,52,32],beard:true,trunks:[20,20,26],glove:[226,186,158],shirt:[42,46,56],pants:[26,28,36],shoe:[14,14,18]}
+};
+for(const k in SCLOOK) LOOK['SC'+k.toUpperCase()]=SCLOOK[k];
+function scCastYou(){
+  const sk=SKINS[STORY.skin]||SKINS.fair, hr=HAIRS[STORY.hair]||HAIRS.black;
+  LOOK.SCYOU={skin:sk,hair:hr,beard:STORY.beard,bald:STORY.bald,trunks:[20,20,26],glove:sk,shirt:[52,86,160],pants:[30,32,42],shoe:[14,14,18]};
+}
+function drawStoryScene(raw){
+  if(!SN) return; const g=PX, T=SN.T, line=SN.lines[SN.i]||['',''];
+  scBack(SN.bg,game.t);
+  const save={yaw:cam.yaw,cx:cam.cx,cz:cam.cz,S:cam.S,persp:cam.persp,eye:cam.eye,hor:cam.hor};
+  const push=1+.05*Math.min(1,SN.T/9);                                    // the shot creeps in, like a camera on a dolly
+  cam.yaw=0; cam.cx=0; cam.cz=0; cam.persp=0; cam.S=(portrait?62:72)*push;
+  const who=line[0], talkL=!who||who==='YOU', talkR=!!who&&who!=='YOU', t=game.t;
+  const nod=Math.sin(t*1.4)*.012, spk=talkL?.03*Math.sin(t*7):0, spk2=talkR?.03*Math.sin(t*7):0, sway=Math.sin(t*.9)*.02;
+  SN.gL=SN.gL||mkRig(); SN.gR=SN.gR||mkRig();
+  if(!SN.youLook) scCastYou();
+  const hands=(x,yaw)=>{ const f={x:Math.cos(yaw),z:Math.sin(yaw)}, r={x:-f.z,z:f.x};
+    return {L:{x:x+f.x*.07-r.x*.19,y:.86+sway,z:f.z*.07-r.z*.19},R:{x:x+f.x*.07+r.x*.19,y:.86+sway,z:f.z*.07+r.z*.19}}; };
+  drawPerson({x:-.95,z:0,yaw:0,walk:0,spd:0,nod:nod+spk,crouch:0,arms:hands(-.95,0),g:SN.gL},'SCYOU');
+  if(SN.o!=='none') drawPerson({x:.95,z:0,yaw:Math.PI,walk:0,spd:0,nod:nod+spk2,crouch:SN.o==='ruth'?.28:0,arms:SN.o==='ruth'?null:hands(.95,Math.PI),g:SN.gR},'SC'+SN.o.toUpperCase());
+  cam.yaw=save.yaw; cam.cx=save.cx; cam.cz=save.cz; cam.S=save.S; cam.persp=save.persp; cam.eye=save.eye; cam.hor=save.hor;
+  g.fillStyle='rgba(0,0,0,.9)'; g.fillRect(0,0,PW,7); g.fillRect(0,PH-7,PW,7);
+  ptxt(SN.title.toUpperCase()+' · '+(SN.where||'').toUpperCase(),PW-8,13,5,'#8fa3c8','right',.8);
+  const txt=line[1], rev=Math.min(txt.length,Math.floor(T*52)), shown=txt.slice(0,rev), est=scEst(line), n=portrait?24:42, wrap=capWrap(shown,n);
+  const bh=wrap.length*9+22, by=PH-7-bh;
+  g.fillStyle='rgba(6,9,30,.9)'; g.fillRect(6,by,PW-12,bh); g.fillStyle='#ffc23d'; g.fillRect(6,by,3,bh);
+  if(line[0]) ptxt(line[0],14,by+9,5,'#ffc23d','left');
+  wrap.forEach((l,i)=>ptxt(l,14,by+(line[0]?17:10)+i*9,6,'#f2f4f8','left'));
+  if(T>est*.7) ptxt('TAP',PW-10,by+bh-5,4,'#93a3b3','right',.6+.4*Math.sin(game.t*6));
+  if(SN.i>=SN.lines.length-1&&T>est) ptxt('TAP TO GO ON',PW/2,by-8,4,'#93a3b3','center',.5+.5*Math.sin(game.t*4));
+  let fade=SN.i===0?Math.max(0,1-T/.35):0;                                   // in from black, out to black
+  if(SN.i>=SN.lines.length-1) fade=Math.max(fade,clamp((T-est-2)/.4,0,1));
+  if(fade>0){ g.fillStyle='rgba(0,0,0,'+clamp(fade,0,1)+')'; g.fillRect(0,0,PW,PH); }
+}
+addEventListener('pointerdown',e=>{ if(game.state==='sc'&&ov.hidden&&!e.target.closest('#pause,#mute,#view')) scNext(); });
+addEventListener('keydown',e=>{ if(game.state==='sc'&&(e.code==='Space'||e.code==='Enter')){ e.preventDefault(); scNext(); } });
+
 function storyDiff(){ return (STORY&&STORY.diff)||'normal'; }
 function storyCh(){ return STORY?SCH[STORY.chap]:null; }
 function storyMatch(){
@@ -4575,12 +4679,14 @@ function showStory(note){
   if(!STORY) return showStoryCreate();
   const ch=storyCh(); if(!ch) return showStoryEnd('lose');
   const stage=STORY.stage||'scene', after=stage==='after'?(STORY.lastWin?ch.afterW||ch.after:ch.afterL||ch.after):null;
-  const lines=after||ch.lines, ck='c'+STORY.chap, picked=STORY.flags[ck];
+  if(stage==='scene'&&ch.sc&&!STORY.flags['sc'+STORY.chap]){ STORY.flags['sc'+STORY.chap]=1; saveStory(); return startSceneStory(ch,()=>showStory(note)); }
+  const played=!!(ch.sc&&STORY.flags['sc'+STORY.chap]);
+  const lines=after||(played?[]:ch.lines), ck='c'+STORY.chap, picked=STORY.flags[ck];
   const last=STORY.chap===SCH.length-1;
   let h='<div class="card narrow"><h3>Story · '+esc(STORY.name)+' · '+storyLine()+' · Chapter '+(STORY.chap+1)+' of '+SCH.length+'</h3><h2>'+esc(ch.t)+'</h2>'+
     (ch.where?'<p class="dim">'+esc(ch.where)+'</p>':'')+
     (note?'<div class="quote"><p>'+esc(note)+'</p></div>':'')+
-    '<div class="quote">'+lines.map(l=>'<p>'+(l[0]?'<b>'+esc(l[0])+':</b> ':'')+esc(l[1])+'</p>').join('')+'</div>';
+    (lines.length?'<div class="quote">'+lines.map(l=>'<p>'+(l[0]?'<b>'+esc(l[0])+':</b> ':'')+esc(l[1])+'</p>').join('')+'</div>':'');
   if(stage==='scene'&&ch.choice){
     if(picked==null) h+='<h3>'+esc(ch.choice.q)+'</h3><div class="row">'+ch.choice.opts.map((o,i)=>'<button class="btn'+(i?' ghost':'')+'" data-pick="'+i+'" type="button">'+esc(o.t)+'</button>').join('')+'</div>';
     else h+='<p class="dim">You chose: '+esc(ch.choice.opts[picked].t)+'</p>';
@@ -5326,6 +5432,7 @@ function step(raw){
   for(const p of game.popups) p.t+=dt;
   game.popups=game.popups.filter(p=>p.t<1.4);
   switch(game.state){
+    case 'sc': scTick(raw); break;
     case 'intro': game.introT-=raw; if(game.introT<=0) game.state='fight'; break;
     case 'fight':
       const gstep=raw*game.slow*CLOCK_K;                                               // the clock shows 5:00 rounds that take 2.5 real minutes
