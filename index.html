@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.03 · 14 Dec 2026';
+const VER='v1.04 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1176,7 +1176,7 @@ function resolveHit(a,o,s,pos,z){
   const du=dx*o.Fx+dz*o.Fz, dv=dx*o.Rx+dz*o.Rz;
   const rockBefore=o.rock;
   if(d.zone==='head'){
-    o.rock+=dmg*(d.rk||1)*1.6*(blocked?.25:1)*(1-.15*o.wob)*(1+.6*(1-o.stamina/100));       // a tired fighter is easier to hurt
+    o.rock+=dmg*(d.rk||1)*1.6*(blocked?(d.zone==='head'?.12:.25):1)*(1-.15*o.wob)*(1+.6*(1-o.stamina/100));       // a tired fighter is easier to hurt; a blocked head kick barely rocks anyone
     /* the head goes where the punch was travelling: straight shots snap it straight back, hooks and kicks carry it
        across (a right hook moves his head to HIS right), uppercuts lift it. The more hurt he is, the bigger it gets. */
     const key=s.key, side=(d.limb==='L'||d.limb==='FL')?1:-1;
@@ -1205,7 +1205,7 @@ function resolveHit(a,o,s,pos,z){
   }else{
     o.blockT=.22; o.cWin=parry?.8:.4; o.stamina=Math.max(0,o.stamina-d.st*(parry?.1:.9));
     // guard health: every blocked shot wears the arms down; heavy shots and kicks wear them faster
-    if(!parry){ o.guard-=d.pw*14*(isFoot(d)?1.3:1)*(1+(d.pierce||0)); o.gHitT=0;
+    if(!parry){ const gw=isFoot(d)?(d.zone==='head'?.55:.85):1; o.guard-=d.pw*14*gw*(1+Math.min(d.pierce||0,.2)); o.gHitT=0;   // kicks wear the arms less: a blocked head kick does not smash the guard open
       if(o.guard<=0){ o.guard=0; o.guardBrk=1.6; o.cWin=0; o.stun=Math.max(o.stun,.4); o.leanV-=3; o.hd.vu-=120*SC;
         zoneDmg(o,d.zone,dmg*ZDMG[d.zone]*1.5);                                      // the shot that breaks the guard gets through
         popup({x:z.x,y:z.y+.5,z:z.z},'GUARD BROKEN','#ff8a7a'); comm.ev('guard',a,o); game.shake=Math.max(game.shake,6); } }
@@ -1249,7 +1249,7 @@ function zoneDmg(o,zone,amt){
 /* ground and pound rules: which strikes are allowed from where, and how fast they can come.
    Full guard: no head strikes (pass first). Half guard: short punches, slowly. Side control: punches and elbows.
    Mount: everything, fastest. A man knocked flat on the feet can be followed down with punches and elbows. */
-const GNPR={guard:null,half:{cd:1.25,keys:{gnpL:1,gnpR:1},pw:.6},side:{cd:1.0,keys:{gnpL:1,gnpR:1,gnpE:1},pw:.85},mount:{cd:.8,keys:{gnpL:1,gnpR:1,gnpE:1},pw:1},down:{cd:.85,keys:{gnpL:1,gnpR:1,gnpE:1},pw:.9}};
+const GNPR={guard:null,half:{cd:1.25,keys:{gnpL:1,gnpR:1},pw:.6},side:{cd:1.0,keys:{gnpL:1,gnpR:1,gnpE:1},pw:.85},mount:{cd:.8,keys:{gnpL:1,gnpR:1,gnpE:1},pw:1},down:{cd:.5,keys:{gnpL:1,gnpR:1,gnpE:1},pw:.9}};   // a man knocked flat gets followed down fast
 function gnpRule(f,key){
   const pos=f.gpos==='top'&&GR?GR.pos:(f.opp.state==='down'?'down':null), r=pos&&GNPR[pos];
   if(!r||!r.keys[key]) return null; return r;
@@ -3601,6 +3601,7 @@ const ROSTER={
   {id:'benali', first:'Hamza',  last:'Benali',   nick:'Lion',         from:'Morocco',    style:'counter', rec:[16,2], skin:'tan',  hair:'black',beard:true, bald:false,tr:8, blurb:'Composed and accurate. Hard to hit clean.'},
   {id:'walsh',  first:'Connor', last:'Walsh',    nick:'The Mule',     from:'Ireland',    style:'brawler', rec:[14,6], skin:'pale', hair:'red',  beard:true, bald:false,tr:4, blurb:'Takes three to give one, and his one usually lands.'}],
  hw:[
+  {id:'bendor', first:'Daniel', last:'Bendor',   nick:'The Perfect',  from:'Hungary',    style:'mma',     rec:[67,0], skin:'fair', hair:'brown',beard:true, bald:false,tr:3, fixed:1, traits:['chin','cardio','reach','hands','heavy'], boost:{power:1.04,speed:1.18,chin:1.01,reach:1.02,cardio:1.22}, blurb:'The champion, and unbeaten in sixty-seven fights. He has no hole: power, speed, chin, reach and a gas tank that never empties.'},
   {id:'kozak',  first:'Viktor', last:'Kozak',    nick:'The Mountain', from:'Poland',     style:'brawler', rec:[20,2], skin:'pale', hair:'brown',beard:true, bald:true, tr:2, blurb:'Two hundred and sixty-five pounds of bad intentions.'},
   {id:'adeye',  first:'Ezekiel',last:'Adeyemi',  nick:'Big Zeke',     from:'Nigeria',    style:'pressure',rec:[15,1], skin:'deep', hair:'black',beard:false,bald:true, tr:4, blurb:'Explosive and relentless. Has never been past round two.'},
   {id:'lambert',first:'Hugo',   last:'Lambert',  nick:'Anvil',        from:'France',     style:'counter', rec:[18,4], skin:'fair', hair:'dark', beard:true, bald:false,tr:0, blurb:'Heavyweight with a technician’s timing.'},
@@ -3615,6 +3616,7 @@ function findFighter(id){ for(const k in ROSTER){ const f=ROSTER[k].find(x=>x.id
 function rosterStats(fd,divId,rank){
   const b=divOf(divId).base, m=STYLE_MOD[fd.style]||{}, rb=(15-rank)/15*.09-.02, st={};
   for(const k of ['power','speed','chin','reach','cardio']) st[k]=+((b[k]+(m[k]||0))*(1+rb)).toFixed(3);
+  if(fd.boost) for(const k in fd.boost) st[k]=+(st[k]*fd.boost[k]).toFixed(3);   // a hand-written exception, used by the unbeaten champion
   return st;
 }
 function rosterLook(fd){ return {skin:SKINS[fd.skin],hair:HAIRS[fd.hair],beard:fd.beard,bald:fd.bald,trunks:TRUNKS[fd.tr],seed:fd.id.length*37+fd.id.charCodeAt(0)}; }
@@ -3699,15 +3701,15 @@ ROSTER.hw.push(
 const GRAP_BLURB={wrestler:['Drags you to the mat and keeps you there.','Relentless takedowns, heavy top pressure.','Chain wrestler. Stop one shot and the next is already coming.'],
   bjj:['Black belt. Every mistake on the mat ends in a tap.','Pulls guard if he has to. Triangles, armbars, kimuras.','Dangerous off his back, scary on top.'],
   mma:['Can strike, can wrestle, can finish anywhere.','No holes. Mixes takedowns into every combination.','Well-rounded and hard to game-plan for.']};
-for(const k in ROSTER) ROSTER[k].forEach((f,i)=>{ let h=0; for(const ch of f.id) h=(h*31+ch.charCodeAt(0))%997;
+for(const k in ROSTER) ROSTER[k].filter(f=>!f.fixed).forEach((f,i)=>{ let h=0; for(const ch of f.id) h=(h*31+ch.charCodeAt(0))%997;
   const g=i===3?'wrestler':i===4?'bjj':(i>=5&&h%3===0)?['wrestler','bjj','mma'][h%9%3]:null;
   if(g){ f.style=g; f.blurb=GRAP_BLURB[g][h%3]; } });
 /* keep records believable: the further down the top 15, the thinner the résumé */
-for(const k in ROSTER) ROSTER[k].forEach((f,i)=>{ if(i<5) return; let h=0; for(const ch of f.id) h=(h*31+ch.charCodeAt(0))%997; f.rec=[13-Math.floor((i-5)/2)+(h%3)-1,2+(h%4)]; });
+for(const k in ROSTER) ROSTER[k].filter(f=>!f.fixed).forEach((f,i)=>{ if(i<5) return; let h=0; for(const ch of f.id) h=(h*31+ch.charCodeAt(0))%997; f.rec=[13-Math.floor((i-5)/2)+(h%3)-1,2+(h%4)]; });
 
 /* ---------- game modes: quick fight, career, tale of the tape ---------- */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SKILL_BY_RANK=Array.from({length:16},(_,i)=>+(.86-i*.022).toFixed(3));   // champion .86 down to #15 .53
+const SKILL_BY_RANK=Array.from({length:18},(_,i)=>+(.86-i*.022).toFixed(3));   // champion .86 down to unranked
 /* AI difficulty: how often he throws (pace = time between decisions), how well he reads you, and how hard he hits */
 const DIFF={
   easy:  {name:'Easy',  skill:-.45,react:.3, aggr:.72,pace:1.8, power:.66,chin:.75},
@@ -3741,7 +3743,7 @@ function traitsForId(id,rank){                     // stable per fighter, so a n
 function rosterSpec(id){
   const r=findFighter(id), fd=r.fd, rk=r.rank, c=career&&career.recs&&career.recs[id];
   const rec=[fd.rec[0]+(c?c.w:0),fd.rec[1]+(c?c.l:0)];
-  return {id,name:fd.last.toUpperCase(),full:fullName(fd),nick:fd.nick,from:fd.from,style:fd.style,styleName:STYLES[fd.style].name,blurb:fd.blurb,rec,sig:sigFor(id,fd.style),traits:traitsForId(id,rk),
+  return {id,name:fd.last.toUpperCase(),full:fullName(fd),nick:fd.nick,from:fd.from,style:fd.style,styleName:STYLES[fd.style].name,blurb:fd.blurb,rec,sig:sigFor(id,fd.style),traits:fd.traits||traitsForId(id,rk),
     look:rosterLook(fd),stats:rosterStats(fd,r.div,rk),bulk:divOf(r.div).bulk*(fd.style==='brawler'?1.04:fd.style==='sniper'?.96:1),skill:SKILL_BY_RANK[rk],div:r.div};
 }
 function careerSpec(){
@@ -3760,7 +3762,8 @@ function defaultMatch(){
 let career=null;
 try{ career=JSON.parse(localStorage.getItem('ringcraft.career')||'null'); }catch(e){ career=null; }
 /* older saves only knew the top five: keep everyone's place and add the new contenders below */
-if(career&&career.ladder){ const have=new Set(career.ladder); for(const f of ROSTER[career.div]) if(!have.has(f.id)) career.ladder.push(f.id); }
+if(career&&career.ladder){ const have=new Set(career.ladder); for(const f of ROSTER[career.div]) if(!have.has(f.id)) career.ladder.push(f.id);
+  if(career.div==='hw'&&career.ladder[0]!=='you'&&career.ladder.indexOf('bendor')>0){ career.ladder.splice(career.ladder.indexOf('bendor'),1); career.ladder.unshift('bendor'); } }   // the new heavyweight champion takes the belt in an older save too
 function saveCareer(){ try{ localStorage.setItem('ringcraft.career',JSON.stringify(career)); }catch(e){} }
 function rankLabel(i){ return i===0?'Champion':'#'+i; }
 function careerOpponentId(){
@@ -3902,6 +3905,7 @@ function showHub(note){
 const GYM_KEY='ringcraft.gym1', SEASON_WEEKS=12, ROSTER_MAX=8;
 let gym=null;
 try{ gym=JSON.parse(localStorage.getItem(GYM_KEY)||'null'); }catch(e){ gym=null; }
+if(gym&&gym.ladders) for(const d in gym.ladders){ const lad=gym.ladders[d]; (ROSTER[d]||[]).forEach((f,i)=>{ if(!lad.includes(f.id)) lad.splice(Math.min(i,lad.length),0,f.id); }); }   // a fighter added to the game later appears in an older gym save
 function saveGym(){ try{ localStorage.setItem(GYM_KEY,JSON.stringify(gym)); }catch(e){} }
 const money=n=>'$'+Math.round(n).toLocaleString('en-US');
 const NICKS=['The Hammer','Lights Out','Smooth','Iron','Tornado','The Kid','Razor','Ice','Bulldog','Hitman','Thunder','The Ghost','Rocket','Wolf','Silk','Viper','Brick','The Machine','Showtime','Blaze','Anvil','Spider','Cobra','Mad Dog','The Saint','Sparky','Tank','Flash','Bones','Ace'];
@@ -4073,7 +4077,7 @@ const upkeep=()=>1000*(gym.fac.train+gym.fac.coach+gym.fac.med);
 function showRanks(div){
   const lad=ladderOf(div);
   ov.innerHTML=`<div class="card">${divTabs(div,'rk_')}<table class="rank"><tr><th>Rank</th><th>Fighter</th><th>OVR</th><th>Record</th></tr>
-    ${lad.slice(0,16).concat(lad.slice(16).filter(id=>gf(id))).map((id,k)=>{ const f=gf(id), r=!f&&findFighter(id), real=lad.indexOf(id); return `<tr class="${f?'me':''}"><td>${rankName(real)}</td><td>${esc(f?f.first+' '+f.last:fullName(r.fd))}</td><td>${f?ovr(f):rosterOvr(id)}</td><td>${f?f.rec.join('-'):rosterSpec(id).rec.join('-')}</td></tr>`; }).join('')}</table>
+    ${lad.slice(0,17).concat(lad.slice(17).filter(id=>gf(id))).map((id,k)=>{ const f=gf(id), r=!f&&findFighter(id), real=lad.indexOf(id); return `<tr class="${f?'me':''}"><td>${rankName(real)}</td><td>${esc(f?f.first+' '+f.last:fullName(r.fd))}</td><td>${f?ovr(f):rosterOvr(id)}</td><td>${f?f.rec.join('-'):rosterSpec(id).rec.join('-')}</td></tr>`; }).join('')}</table>
     <div class="row"><button class="btn ghost" id="rback" type="button">Back</button></div></div>`;
   for(const b of ov.querySelectorAll('.tab')) b.onclick=()=>showRanks(b.dataset.div);
   $('rback').onclick=()=>showGym();
