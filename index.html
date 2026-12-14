@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.08 · 14 Dec 2026';
+const VER='v1.09 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -408,7 +408,7 @@ function mkFighter(o){
   return Object.assign({id:'',name:'',x:0,z:0,yaw:0,Fx:1,Fz:0,Rx:0,Rz:1,vx:0,vz:0,kx:0,kz:0,side:1,skin:'#c98f67',trunks:'#4a86d9',glove:'#c9302c',hair:'#1b1b1b',
     health:100,stamina:100,stamMax:100,htw:0,htwV:0,fallT:0,fallDelay:.2,fallDur:.8,lastBlow:null,rock:0,legDmg:0,wob:0,duck:0,duckIn:0,moveF:0,moveS:0,leanA:.08,leanV:0,leanT:.08,phi:.7,
     hd:{u:0,v:0,y:0,vu:0,vv:0,vy:0},slip:{dir:0,t:9,dur:.34},dodgeCd:0,fdx:-1,fdz:0,fkx:0,fkz:1,lowIn:0,lowBlk:0,hop:0,cl:null,clRole:null,clK:0,clT:0,clEsc:0,shoot:null,shK:0,sprT:0,td:false,esc:0,tdT:0,cele:0,sad:0,guard:100,guardBrk:0,gHitT:9,spin:0,hp:{head:{cur:100,perm:100,t:9},body:{cur:100,perm:100,t:9},leg:{cur:100,perm:100,t:9}},gnp:0,gnpOn:false,gpDmg:0,tko:false,
-    state:'idle',strike:null,recover:0,stun:0,buffer:null,blockT:0,hitT:0,cWin:0,chain:0,chainT:0,lastKey:'',chainN:0,clk:0,lastImp:-9,blockIn:0,blk:0,blkAge:9,flash:0,gv:1,walk:0,fall:0,downT:0,getup:8,getting:false,standT:0,kd:0,rkd:0,final:false,ph:Math.random()*6,
+    state:'idle',strike:null,recover:0,stun:0,stagger:0,buffer:null,blockT:0,hitT:0,cWin:0,chain:0,chainT:0,lastKey:'',chainN:0,clk:0,lastImp:-9,blockIn:0,blk:0,blkAge:9,flash:0,gv:1,walk:0,fall:0,downT:0,getup:8,getting:false,standT:0,kd:0,rkd:0,final:false,ph:Math.random()*6,
     cc:0,ccT:0,score:0,rscore:0,landed:0,thrown:0,rlanded:0,rthrown:0,rtaken:0,counters:0,pose:null,limbs:null,opp:null,
     stats:{power:1,speed:1,chin:1,reach:1,cardio:1},bulk:1,foot:1,
     fs:{thr:0,lnd:0,sigA:0,sigL:0,hA:0,hL:0,bA:0,bL:0,lA:0,lL:0,kd:0,wob:0,legEv:0,bodyEv:0,tdA:0,td:0,subA:0,sub:0,ctrl:0}},o);       // fight stats for the whole fight
@@ -778,6 +778,21 @@ const CLR={
   lead:['{a} is controlling this round.','{a} is landing the cleaner shots.','{a} is finding a home for that jab.','{a} is dictating where this fight takes place.'],
   urgency:['{a} needs a finish, he is down on the cards.','If I am in {a}’s corner, I am telling him he needs this round.']
 };
+/* story fights have a story: the commentary knows the chapter, the stakes and the history */
+const STORYCTX=[
+  [['A','First walk as a professional. Nobody in this hall knows his name yet.'],['B','Three hundred seats, and every one of them is a scout tonight.']],
+  [['A','Win this and he is on the poster. Lose it and he is back in the small halls.'],['B','The manager is here, the paper is ready. That is the whole story of this fight.']],
+  [['A','Ward has been calling him out for a year. Tonight he answers with his hands.'],['B','Ward is six and nothing and he talks like he is ten and nothing. Time to find out.']],
+  [['A','First ranked man in front of him. This is where the level jumps.'],['B','Rankings are not given out in this sport. They are taken.']],
+  [['A','Six weeks to get ready for an unbeaten champion. That is the offer.'],['B','Nobody turns this down. Not with a mortgage and a mother on nights.']],
+  [['A','Bendor has not lost since before this man was born. That is the mountain.'],['B','Sixty seven and nothing. The record is not a story, it is a warning.']],
+  [['A','Four years out of the cage. The body forgets. The mind does not.'],['B','He works nights now. A door, a torch and a coat. Tonight is a different job.']],
+  [['A','Five hundred people in a small hall. Nothing about this feels like a title run.'],['B','It never does. That is why they call it a comeback and not a comeback party.']],
+  [['A','Ward again, four years later. Both men are different. The question is who is more different.'],['B','He waited four years for this. Nobody waits that long for a soft fight.']],
+  [['A','Three weeks for a fight. That is not a camp, that is a gamble.'],['B','The manager knows it too. He is buying a body, not a fighter.']],
+  [['A','Six weeks with an old coach who can barely hold the pads. That is what he has.'],['B','No injections, no shortcuts. Just the gym, the bag and the clock.']],
+  [['A','The last one. A champion who has never lost, against a man with nothing left to protect.'],['B','Everything in his life fits in this cage tonight. Every round, every loss, every year.']]
+];
 function landedSig(f){ return f.rd?f.rd.sig:0; }
 const comm={
   hit(a,o,key,pw,blocked,landedRow){
@@ -838,10 +853,24 @@ const comm={
       judges:[['We go to the judges’ scorecards.','After three hard rounds, we go to the judges.','This one is in the hands of the judges.'],3,'A']
     }[kind]; if(L) say(fill(L[0],a,o,x),L[1],L[2],kind);
   },
+  /* before the first bell: what each man's route to victory actually is, not a list of numbers */
+  preview(){
+    const m=game.match||{}, sp=f=>f===P?m.p:m.e||{}, a=sp(P)||{}, o=sp(E)||{};
+    const sa=(a.styleName||'fighter').toLowerCase(), so=(o.styleName||'fighter').toLowerCase();
+    const t=pickFresh(['Two different problems in there. {a} is a '+sa+', {o} is a '+so+'. The man who forces his fight wins.',
+      'The first exchange tells you a lot. {a} wants room to punch. {o} wants to take that room away.',
+      'For {a} the route is the jab and then the body. Make {o} carry his hands low.',
+      'The route for {o} is pressure. Put {a} on the fence and this fight changes.',
+      'Watch the lead hand. Whoever owns the lead hand owns the rhythm tonight.',
+      'This is a fight about distance. {a} is better at range, {o} is better when it is close.',
+      'I want to see who blinks first in the pocket. That answer decides the night.']);
+    say(fill([t],P,E),2,'B','preview');
+  },
   round(n,last){
     shut();
     const t=n===1?pickFresh(['Here we go! Round one!','Touch gloves, and we’re under way!','Round one, let’s get it on!']):last?pickFresh(['Final round! Everything on the line!','This is it, final round!','Last round. Who wants it more?']):pickFresh(['Round '+['one','two','three','four','five'][n-1]+'!','Here we go, round '+['one','two','three','four','five'][n-1]+'.']);
     say(t,3,'A');
+    if(n===1) setTimeout(()=>comm.preview(),3200);
     if(n>1&&game.cards&&game.cards.length){ const tp=game.cards.reduce((s,c)=>s+c.p,0), te=game.cards.reduce((s,c)=>s+c.e,0);
       if(tp!==te) setTimeout(()=>{ const lead=tp>te?P:E, trail=lead===P?E:P; say(fill(last?CLR.urgency:['I have {a} up on my card.','{a} is ahead going into this round.'],last?trail:lead,last?lead:trail),1,'B'); },2600); }
   },
@@ -863,6 +892,7 @@ const comm={
     if(s.blurb) L.push(['B',s.blurb]);
     if(s.sig) L.push(['B','Watch for {a}\'s favourite weapon, '+s.sig.name+'.'],['A','Everyone in this division knows about '+s.sig.name+' from {a}. Knowing it is coming is one thing, stopping it is another.']);
     if(m.rival&&f===E) L.push(['A','There is real bad blood in this one. These two have unfinished business.'],['B','{o} has not forgotten the last time these two met.']);
+    if(typeof STORY!=='undefined'&&STORY&&m.mode==='story'){ const ctx=STORYCTX[STORY.chap]||[]; for(const c of ctx) L.push(c); }
     L.push(['A','Listen to this crowd. They are on their feet.'],['A','What an atmosphere in here tonight.'],['B','Both men have trained their whole lives for nights like this.'],
       ['B','The jab is the most important punch in this sport, and whoever owns it, owns the fight.'],['B','Feints, feints, feints. Make him react, then take what he gives you.'],
       ['A','Round '+nw(rn)+' of '+nw(rs)+', and about '+nw(Math.max(1,left))+' minute'+(left===1?'':'s')+' to go in it.'],['B','Every second of this round matters for the judges.'],
@@ -898,6 +928,10 @@ const comm={
       if(f.hp.body.perm<72&&cd('body'+f.id)) C.push(['body'+f.id,'B',2,()=>fill(['The body work is paying off. {a} is dropping his elbows now.','{a} has been hurt to the body, and it is slowing him down.'],f,o)]);
       if(f.hp.leg.perm<68&&cd('leg'+f.id)) C.push(['leg'+f.id,'B',1,()=>fill(['{a} is dragging that lead leg. The kicks are working.','The lead leg of {a} is marked up, and he is not moving the same way.'],f,o)]);
     }
+    if(P.rthrown>8&&E.rthrown>8&&cd('tempo')){ const lead=Math.max(P.rthrown,E.rthrown), f=P.rthrown===lead?P:E;
+      if(lead>Math.min(P.rthrown,E.rthrown)*1.35) C.push(['tempo','A',1,()=>fill(['{a} is setting the tempo. {o} is starting every exchange late, and late is how you get caught.','The initiative is all with {a}. {o} is reacting, and reacting is a losing habit.'],f,f.opp)]); }
+    if(P.rthrown>10&&E.rthrown>10&&cd('entry')){ const f=P.rscore>=E.rscore?P:E;
+      C.push(['entry','B',1,()=>fill(['I would like to see {a} change levels after that jab. He is entering on the same line every time.','{a} has a read on the entry now. Watch {o} walk into the same counter again.'],f,f.opp)]); }
     const standing=!GR&&P.state!=='down'&&E.state!=='down';
     if(standing&&dist>2.5&&cd('range')) C.push(['range','A',1,()=>{ const f=P.rscore>=E.rscore?P:E; return fill(['They are fighting at range now, and that suits {a}.','Lots of space between them. {a} is happy on the outside.'],f,f.opp); }]);
     if(standing&&dist<1.25&&cd('pocket')) C.push(['pocket','A',1,()=>{ const f=P.rscore>=E.rscore?P:E; return fill(['This is pocket work now, and {a} is getting the better of it.','Nobody is backing up. They are trading in the phone booth.'],f,f.opp); }]);
@@ -929,7 +963,8 @@ const comm={
     const lp=P.rlanded, le=E.rlanded;
     const r=Math.random();
     if(r<.12&&Math.max(lp,le)>=8){ const a=lp>=le?P:E; say(fill(CLR.stats,a,a.opp,nw(Math.max(lp,le))),1,'B'); return; }
-    if(Math.abs(P.rscore-E.rscore)<4) say(fill(lp+le<6?CLR.quiet:CLR.even,P,E),1,'B');
+    const early=game.round===1&&game.time>220;                                  // nothing has happened yet: do not tell them to do more
+    if(Math.abs(P.rscore-E.rscore)<4) say(fill(lp+le<6&&!early?CLR.quiet:CLR.even,P,E),1,'B');
     else { const a=P.rscore>E.rscore?P:E; say(fill(CLR.lead,a,a.opp),1,'B'); }
   },
   shut
@@ -944,6 +979,7 @@ const angdiff=(a,b)=>{ let d=a-b; while(d>Math.PI) d-=Math.PI*2; while(d<-Math.P
 const zr=z=>ZR[z]*SC*1.15;
 const mix3=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k});
 const REST_PHI=.7;
+const ROCK_T=80;                    // a head shot rocks a man only past this much accumulated damage, so it is rare
 const TW={jab:[.6,1.08],cross:[1.0,-.14],hook:[.95,.1],upper:[.95,.26],body:[.95,.2],leg:[.85,.35],teep:[.55,.8],gnpL:[.5,.95],gnpR:[1.0,.2],gnpE:[1.0,.1],hkick:[.9,.15],legL:[.6,.9],hkickL:[.55,1.0],bkickL:[.55,1.0],bhookL:[.95,.1],bhookR:[1.0,-.2],hookR:[1.0,-.2],upperL:[.6,.95],elbowL:[.55,1.0],bodyL:[.6,1.0],shsk:[.7,.7],fknee:[.85,.3],kneeB:[.85,.3],kneeH:[.85,.3],superman:[1.1,-.2],overhand:[1.08,-.3],sbk:[.7,.7],shk:[.7,.7],bkick:[.9,.25],elbow:[1.0,-.25]};
 function faceFrame(f){ const c=Math.cos(f.yaw), s=Math.sin(f.yaw); f.Fx=c; f.Fz=s; f.Rx=-s; f.Rz=c; }
 function twistOf(f){
@@ -1069,7 +1105,7 @@ function startStrike(f,key){
   if(f.cl&&NO_CLINCH.has(key)) return false;                          // no room for kicks and spinning stuff in the clinch
   if(key==='knee'&&f.cl){ f.kAlt=!f.kAlt; key=(f.cl==='att'&&Math.random()<.55?'kneeH':'kneeB')+(f.kAlt?'L':''); }   // clinch knees alternate legs; the collar tie drags his head into them
   if(key==='knee') key=(f.opp.duck>.4||f.opp.wob>.45||f.opp.leanA>.3)?'kneeH':'kneeB';
-  if(f.state!=='idle'||f.recover>0||f.stun>0||f.stamina<1||f.fall>0||game.state!=='fight') return false;
+  if(f.state!=='idle'||f.recover>0||f.stun>0||f.stagger>0||f.stamina<1||f.fall>0||game.state!=='fight') return false;
   if(!isGnp(key)&&game.t-(f.gasT||-9)<1.1) return false;                // completely gassed: a moment before the arms will go again
   if(f.gpos&&(f.gpos!=='top'||!isGnp(key)||(GR&&(GR.sub||GR.entry)))) return false;          // on the mat: only the top man strikes
   const od=(f.opp.state==='down'&&!f.opp.getting)||f.gpos==='top';
@@ -1094,7 +1130,7 @@ function startStrike(f,key){
     const rep=(f.lastThrowKey===key&&game.t-(f.lastThrowT||-9)<CHAIN_WIN+.45)?(f.repN||1)+1:1; f.repN=rep; f.lastThrowKey=key;
     f.outLog=(f.outLog||[]).filter(x=>game.t-x<5); f.outLog.push(game.t);
     const C=d.st*2.5*(1+.12*Math.max(0,f.chainN-3))*(1+.05*Math.max(0,f.outLog.length-8))*(1+.3*Math.min(3,Math.max(0,rep-2)));   // base cost; the same strike again and again adds up to +90%
-    f.strike.cost=C; f.strike.rep=rep; tire(f,C*.45,0);
+    f.strike.cost=C; f.strike.rep=rep; tire(f,C*.3,0);
     if(f.stamina<=.5){ f.gasT=game.t; if(game.t-(f.gasPop||-9)>4){ f.gasPop=game.t; popup({x:f.x,y:2.0,z:f.z},'GASSED','#ffb347'); } } }      // empty tank: arms like lead for a moment after this one
   f.lastThrowT=game.t;
   return true;
@@ -1128,7 +1164,7 @@ function updateStrike(f,dt){
   else {
     f.strike=null; f.state='idle';
     f.recover=Math.max(f.recover,d.rec*(1+.9*clamp(f.wob||0,0,1))+(s.hit?0:d.pen));     // rocked: the hands come back slow, so he cannot fire again straight away
-    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.9:2.3, C=s.cost||d.st*2.5; tire(f,C*(mul-.45),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
+    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.9:2.3, C=s.cost||d.st*2.5; tire(f,C*(mul-.6),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
       if(ev&&o.state==='idle'&&!o.gpos){ o.cWin=Math.max(o.cWin||0,.55); if(d.pw>.75&&Math.random()<.55) popup({x:o.pose.head.x,y:o.pose.head.y+.5,z:o.pose.head.z},dk?'DUCKED':'SLIPPED','#7fe3a8'); }   // a clean evade is your moment to answer
       if(!isGnp(s.key)&&o.state!=='down'&&hdist(f,o)<1.6) comm.miss(f,o,s.key,sl?'slip':dk?'duck':null); }
     return;
@@ -1182,7 +1218,7 @@ function resolveHit(a,o,s,pos,z){
   if(a.fs&&!blocked){ const F=a.fs; F.lnd++; F.sigL++; if(d.zone==='head') F.hL++; else if(d.zone==='body') F.bL++; else F.lL++; }
   if(a.rd){ if(!blocked){ const LK=a.rd.lk||(a.rd.lk={}); LK[s.key]=(LK[s.key]||0)+1; } else a.rd.blk=(a.rd.blk||0)+1; }
   if(a.rd&&!blocked){ a.rd.dmg+=dmg*zm; if(pw>.85) a.rd.sig++; }
-  { const C=s.cost||d.st*2.5, mul=blocked?1.4:.9; tire(a,C*(mul-.45),C*mul*.012); }          // the rest of the cost: a landed shot is cheap, a blocked one is not
+  { const C=s.cost||d.st*2.5, mul=blocked?1.15:.7; tire(a,C*(mul-.6),C*mul*.009); }          // the rest of the cost: a landed shot is cheap, a blocked one is not
   if(!blocked) a.lastLandT=game.t;
   if(o.state==='shoot'&&!blocked&&(d.zone==='head'||pw>.7)){ o.state='idle'; o.shoot=null; o.stun=Math.max(o.stun,.5); popup({x:o.x,y:1.6,z:o.z},'STUFFED','#7fe3a8'); }   // caught coming in
   let ax=o.x-a.x, az=o.z-a.z; const al=Math.hypot(ax,az)||1; ax/=al; az/=al;
@@ -1191,7 +1227,7 @@ function resolveHit(a,o,s,pos,z){
   const du=dx*o.Fx+dz*o.Fz, dv=dx*o.Rx+dz*o.Rz;
   const rockBefore=o.rock;
   if(d.zone==='head'){
-    o.rock+=dmg*(d.rk||1)*1.6*(blocked?(d.zone==='head'?.12:.25):1)*(1-.15*o.wob)*(1+.6*(1-o.stamina/100));       // a tired fighter is easier to hurt; a blocked head kick barely rocks anyone
+    o.rock+=dmg*(d.rk||1)*1.05*(blocked?(d.zone==='head'?.12:.25):1)*(1-.15*o.wob)*(1+.6*(1-o.stamina/100));       // a tired fighter is easier to hurt; a blocked head kick barely rocks anyone
     /* the head goes where the punch was travelling: straight shots snap it straight back, hooks and kicks carry it
        across (a right hook moves his head to HIS right), uppercuts lift it. The more hurt he is, the bigger it gets. */
     const key=s.key, side=(d.limb==='L'||d.limb==='FL')?1:-1;
@@ -1230,7 +1266,7 @@ function resolveHit(a,o,s,pos,z){
   rumble(blocked?.25:.35+pw*.4,blocked?80:140+pw*80,o); if(!blocked) rumble(.15+pw*.2,70,a);
   /* impact frames: heavier shots freeze the whole game for longer, a clean counter or the shot that rocks him freezes it
      for longer still. Most shots sit around .03 s; a walk-off hit reaches .15 s and reads as a real thud. */
-  const rocks=!blocked&&d.zone==='head'&&rockBefore<60&&o.rock>=60;
+  const rocks=!blocked&&d.zone==='head'&&rockBefore<ROCK_T&&o.rock>=ROCK_T;
   const hs=blocked?clamp(.012+pw*.012,.012,.028):clamp(.02+pw*.055,.02,.115);
   game.hitstop=Math.max(game.hitstop,Math.min(hs*(rocks?1.5:exposed?1.3:1),.18));
   game.shake=Math.max(game.shake,pw*(blocked?3:9)); game.zoomK=Math.max(game.zoomK,pw*(blocked?.2:.6));
@@ -1239,7 +1275,8 @@ function resolveHit(a,o,s,pos,z){
   comm.hit(a,o,s.key,pw,blocked,a.rowN||0); if(exposed&&!blocked&&pw>.7) comm.ev('counter',a,o); game.energy=Math.min(1,game.energy+.25);
   if(blocked&&!parry&&o.guardBrk<=0) popup(tip,'BLOCKED','#cfd8e2');
   else if(exposed) popup(tip,'COUNTER','#f4c25b');
-  if(d.zone==='head'&&rockBefore<60&&o.rock>=60&&o.rock<100){ sfx.react('roar',.8); if(a.rd) a.rd.rocks++; comm.ev('rock',a,o); } if(d.zone==='head'&&rockBefore<60&&o.rock>=60&&o.rock<100) popup({x:o.pose.head.x,y:o.pose.head.y+.55,z:o.pose.head.z},'ROCKED','#ff8a7a');
+  if(d.zone==='head'&&rockBefore<ROCK_T&&o.rock>=ROCK_T&&o.rock<100){ sfx.react('roar',.8); if(a.rd) a.rd.rocks++; comm.ev('rock',a,o); }
+  if(d.zone==='head'&&rockBefore<ROCK_T&&o.rock>=ROCK_T&&o.rock<100){ o.stagger=.95; o.stun=Math.max(o.stun,.7); o.recover=Math.max(o.recover,.5); o.kx+=wx*pw*330*SC; o.kz+=wz*pw*330*SC; o.leanV-=pw*3; game.hitstop=Math.max(game.hitstop,.2); popup({x:o.pose.head.x,y:o.pose.head.y+.55,z:o.pose.head.z},'ROCKED','#ff8a7a'); }
   /* flash knockout: a perfect heavy shot on a tired man or a man caught lunging can switch the lights off outright, whatever
      his health bar says. Rare on purpose: about one in fifty clean power shots, more when he is gassed or wide open. */
   if(!blocked&&o.state!=='down'&&d.zone!=='leg'&&pw>=1.02&&Math.random()<clamp((pw-1)*.026+clamp((55-o.stamina)/55,0,1)*.014+(exposed?.02:0),0,.06)){
@@ -1370,13 +1407,13 @@ function stepFighter(f,dt,t){
   if(!f.strike&&f.lastImp>f.clk) f.lastImp=f.clk;
   if((f.state!=='down'||f.getting)&&game.state!=='decisionScene'&&game.state!=='koScene'){ const tp=o.fall>.05?downPt(o,1.05):o, ty=Math.atan2(tp.z-f.z,tp.x-f.x); f.yaw+=angdiff(ty,f.yaw)*(1-Math.exp(-dt*(f.state==='strike'?6:10))); }
   faceFrame(f);
-  f.recover=Math.max(0,f.recover-dt); f.stun=Math.max(0,f.stun-dt); f.ccT=Math.max(0,f.ccT-dt); f.hitT=Math.max(0,f.hitT-dt); f.cWin=Math.max(0,f.cWin-dt);
+  f.recover=Math.max(0,f.recover-dt); f.stun=Math.max(0,f.stun-dt); f.stagger=Math.max(0,f.stagger-dt); f.ccT=Math.max(0,f.ccT-dt); f.hitT=Math.max(0,f.hitT-dt); f.cWin=Math.max(0,f.cWin-dt);
   f.blockT=Math.max(0,f.blockT-dt); f.flash=Math.max(0,f.flash-dt); f.dodgeCd=Math.max(0,f.dodgeCd-dt); f.slip.t+=dt; f.standT=Math.max(0,f.standT-dt);
   if(f.buffer){ f.buffer.t-=dt; if(f.buffer.t<=0) f.buffer=null; }
   for(const k in f.hp){ const z=f.hp[k]; z.t+=dt; if(z.t>2.2&&z.cur<z.perm) z.cur=Math.min(z.perm,z.cur+dt*(f.state==='down'?1:2.2)); }   // temporary damage recovers
   f.health=f.hp.head.cur;
-  f.rock=Math.max(0,f.rock-dt*(f.state==='down'?0:2.4+f.wob*2.2));     // clears faster once he gets on his bike
-  f.wob=lerp(f.wob,clamp((f.rock-45)/35,0,1),1-Math.exp(-dt*4));
+  f.rock=Math.max(0,f.rock-dt*(f.state==='down'?0:1.7+f.wob*1.5));     // clears faster once he gets on his bike
+  f.wob=lerp(f.wob,clamp((f.rock-55)/28,0,1),1-Math.exp(-dt*4));
   if(f.wob>.3&&!f.wobOn){ f.wobOn=true; if(o.fs&&game.state==='fight') o.fs.wob++; } else if(f.wob<.15) f.wobOn=false;
   if(f.state==='down'){
     f.downT+=dt; f.vx=f.vz=0; f.moveF=f.moveS=0;
@@ -1413,6 +1450,7 @@ function stepFighter(f,dt,t){
     f.gnp+=(gnpT-f.gnp)*(1-Math.exp(-dt*7));
     f.vx=lerp(f.vx,wvx,1-Math.exp(-dt*15)); f.vz=lerp(f.vz,wvz,1-Math.exp(-dt*15));
     f.walk+=Math.hypot(f.vx,f.vz)/SC*dt*.06;
+    if(f.stagger>0){ f.kx-=f.Fx*3.2*dt; f.kz-=f.Fz*3.2*dt; }        // rocked: his legs carry him back, not forward
     const act=Math.abs(f.moveF)+Math.abs(f.moveS);
     // recovery: an empty bar comes back in about 6 seconds standing still, about 8 moving around, slower behind a held guard
     let regen=(f.state==='idle'&&f.recover<=0&&act<.3&&f.duckIn<.5&&!f.blockIn)?16:f.blockIn?10:act>.3?14:13;
@@ -2892,7 +2930,7 @@ function proj(p,o){
   const u=dx*cy+dz*sy, v=-(dx*-sy+dz*cy);                     // u: along the fighters' line (screen right), v: away from the viewer
   o=o||PRJ;
   if(cam.persp){ const s=cam.S*cam.persp/Math.max(.25,cam.persp+v); o.x=PW/2+u*s; o.y=cam.hor-(p.y-cam.eye)*s; o.v=v; o.s=s; return o; }   // walkouts: a real eye-level camera with perspective
-  o.x=PW/2+u*cam.S; o.y=PH*.70-p.y*cam.S-v*cam.S*.17; o.v=v; return o;
+  o.x=PW/2+u*cam.S; o.y=PH*.70-p.y*cam.S-v*cam.S*.11; o.v=v; return o;
 }
 function updateCamera(raw){
   if(!cam.init) camYaw(0);
@@ -2906,7 +2944,7 @@ function updateCamera(raw){
   const live=game.state==='fight';
   const pr=live?clamp(P.wob*1.1+Math.max(0,(P.rock-55)/45)*.5,0,1):0, erk=live?clamp(E.wob,0,1):0;
   cam.rk=lerp(cam.rk,pr,1-Math.exp(-raw*(pr>cam.rk?6:1.5))); cam.erk=lerp(cam.erk,erk,1-Math.exp(-raw*3));
-  const want=clamp(PW*.70/(sep+2.2),portrait?38:36,portrait?62:60)*(1+.1*cam.erk)*(1+clamp(game.zoomK,0,1)*.04);   // closer to the action than before, and flatter
+  const want=clamp(PW*.84/(sep+2.0),portrait?44:42,portrait?72:66)*(1+.1*cam.erk)*(1+clamp(game.zoomK,0,1)*.04);   // closer to the action than before, and flatter
   cam.S=lerp(cam.S,want,1-Math.exp(-raw*3));
 }
 
@@ -4484,7 +4522,8 @@ const SCH=[
   lines:[['','The purse is 2,000 dollars. Nora needs school shoes.'],['CLAVICULAR','You are not nervous. You are early. That is all this is.'],['RUTH','I paid Clavicular this month, so win. He needs a roof.'],['','She cleaned that gym floor for a year with a bad back. You remember every Sunday.']],
   choice:{q:'How do you walk out?',opts:[{t:'Quiet, head down',stam:1},{t:'Play to the crowd',fans:5}]},
   fight:{id:'pavlov'},
-  after:[['','Pavlov drops his right hand when he steps in. You drop him in the second.'],['CLAVICULAR','You fight like a man with a house payment. Good.']]},
+  afterW:[['','Pavlov drops his right hand when he steps in. You found it when it mattered.'],['CLAVICULAR','You fight like a man with a house payment. Good.']],
+  afterL:[['','Pavlov was sharper than the tape said. You learn that the hard way, in front of three hundred people.'],['CLAVICULAR','You fight like a man with a house payment. That part was right.']]},
  {t:'The Proving Ground',where:'Cable show · half-full arena',sc:{bg:'hall',o:'black'},
   lines:[['BLACK','Win tonight and we sign you. Finish him and we sign you faster.'],['RUTH','They will hand you a paper when you are happy and tired. Read it out loud to Clavicular.'],['CLAVICULAR','Finish him in the first round. That is the whole deal.']],
   choice:{q:'The contract',opts:[{t:'Read every line',flag:'read'},{t:'Sign it and go home',cash:2000}]},
@@ -4494,18 +4533,18 @@ const SCH=[
   lines:[['WARD','Four fights, four wins, four tomato cans. I have been calling your name for a year.'],['CLAVICULAR','He is loud because he is good. Do not let him make it a street fight.']],
   choice:{q:'Ward will not stop talking',opts:[{t:'Say nothing',flag:'quiet'},{t:'Say it back',fans:8}]},
   fight:{id:'ward',rec:[6,0]},
-  after:[['','Split decision. Ward in the corridor: Again. Soon.'],['','He means it.']]},
+  after:[['','Ward in the corridor, gloves still on: Again. Soon.'],['','He means it.']]},
  {t:'First ranked man',where:'Ringcraft FC · early preliminaries',sc:{bg:'gym',o:'clav'},
   lines:[['CLAVICULAR','He will try to take you down. Everybody tries when they feel your hands.'],['RUTH','Three thousand from the show, and his roof still leaks. First bill, every time, is the roof.']],
   choice:{q:'What do you work on?',opts:[{t:'Wrestling',camp:'wrestling'},{t:'Striking',camp:'striking'},{t:'Study the tape',camp:'study'}]},
   fight:{id:'lambert',rec:[18,4]},
-  afterW:[['CLAVICULAR','Four and nothing. Now they know your name.']],
+  afterW:[['CLAVICULAR','{REC}. Now they know your name.']],
   afterL:[['CLAVICULAR','First loss. Same as after your first win: now we know.']]},
  {t:'The call',where:'Dana Black office',sc:{bg:'office',o:'black'},
   lines:[['BLACK','Bendor needs an opponent. Six weeks. It is early. It is also the only offer like this you will ever get.'],['CLAVICULAR','He will hurt you. Not beat you. Hurt you.'],['NORA','If you say no, do we lose the house?'],['RUTH','Do not tell me you are doing this for us. I worked nights my whole life. I did not need a belt.']],
   choice:{q:'The offer',opts:[{t:'Take the fight now',flag:'now'},{t:'Ask for a full camp',flag:'wait'}]},
   fight:{id:'moala',rec:[13,2],rounds:5},
-  after:[['','Five and nothing. The belt is one fight away and it does not feel real.']]},
+  after:[['','{REC}. The belt is one fight away and it does not feel real.']]},
  {t:'Bendor',where:'Title fight · 5 rounds',sc:{bg:'hall',o:'bendor'},
   lines:[['BLACK','Smile. You are on the poster.'],['CLAVICULAR','Whatever happens in there, you come back to this corner.'],['','The media have you winning. So do you. He has not lost since before you were born.'],['BENDOR','Good luck. I mean that.']],
   fight:{id:'bendor',rec:[67,0],rounds:5,title:1,boss:1},
@@ -4517,12 +4556,12 @@ const SCH=[
   lines:[['CLAVICULAR','Do not be the man you were. He is gone. Be the man you are.'],['NORA','I am not watching from the corridor. I am in the front row. With her scarf.']],
   choice:{q:'What does the camp work on?',opts:[{t:'Push the pace',camp:'striking'},{t:'Protect the chin',camp:'wrestling'}]},
   fight:{id:'semenov',rec:[20,12]},
-  afterW:[['','Six and one. The phone rings the next morning.']],
+  afterW:[['','{REC}. The phone rings the next morning.']],
   afterL:[['CLAVICULAR','Now we know. The phone is quiet for two weeks, then Dana Black calls anyway.']]},
  {t:'Ward, again',where:'Ringcraft FC · main card',sc:{bg:'hall',o:'ward'},
   lines:[['WARD','Four years. I waited. I want the version of you that beat me, not the one Bendor broke.'],['CLAVICULAR','He is faster than you remember. You are slower than you think. Use your head.']],
   fight:{id:'ward',rec:[22,2],rounds:5},
-  after:[['','Seven and one. Ward holds your hand up with his own, and the crowd understands.']]},
+  after:[['','Ward does not gloat. He taps his glove on your chest, and the crowd understands.']]},
  {t:'The shortcut',where:'Dana Black office, again',sc:{bg:'office',o:'black'},
   lines:[['BLACK','Kozak is hurt and he will not say it. Three weeks. Win, and Bendor is next. Lose, and I have no use for you.'],['CLAVICULAR','Three weeks is not a camp. It is a prayer.']],
   choice:{q:'Three weeks',opts:[{t:'Take it hurt',wear:12},{t:'Ask for more time',cash:-10000}]},
@@ -4534,7 +4573,7 @@ const SCH=[
  {t:'Daniel Bendor',where:'Title fight · 5 rounds',sc:{bg:'hall',o:'bendor'},
   lines:[['','Clavicular is last out, limping. Nora is in the front row with her scarf.'],['BENDOR','You earned this one. I did not give you the first one.'],['CLAVICULAR','One round at a time. That is all any fight has ever been.']],
   fight:{id:'bendor',rec:[71,0],rounds:5,title:1},
-  afterW:[['','AND NEW. Bendor takes the belt off himself and puts it over your shoulder.'],['BENDOR','Write five and one in the book. She would want the last page used.']],
+  afterW:[['','AND NEW. Bendor takes the belt off himself and puts it over your shoulder.'],['BENDOR','Write {REC} in the book. She would want the last page used.']],
   afterL:[['BENDOR','He is the toughest man I have fought.'],['','You go back to the corner, where Clavicular is waiting.']]}
 ];
 /* ----- the animated scenes: a staged cutscene in the pixel window, not a wall of text -----
@@ -4542,12 +4581,24 @@ const SCH=[
    Nothing here touches the fight: it is drawn in screen space in the same low-resolution pixel buffer. */
 const SC_O={clav:{h:1.02,w:1.18},ruth:{h:.93,w:1.04},nora:{h:.86,w:.9},ward:{h:1,w:1},black:{h:.98,w:1.02},bendor:{h:1.05,w:1.12},none:{h:1,w:1}};
 let SN=null;
-function startSceneStory(ch,done){
-  SN={bg:(ch.sc&&ch.sc.bg)||'room',o:(ch.sc&&ch.sc.o)||'none',lines:ch.lines.slice(),i:0,T:0,done,title:ch.t,where:ch.where||''};
+function startSceneLines(opt){
+  SN={bg:opt.bg||'room',o:opt.o||'none',lines:opt.lines.slice(),i:0,T:0,done:opt.done,title:opt.title||'',where:opt.where||''};
   game.state='sc'; ov.hidden=true; ctl.hidden=true; pauseBtn.hidden=true; viewBtn.hidden=true; muteBtn.hidden=true;
   audioInit(); try{ sfx.react('pop',.15); }catch(e){}
 }
-function scEst(line){ return 1.6+line[1].length*.052; }
+function startSceneStory(ch,done){ startSceneLines({bg:(ch.sc&&ch.sc.bg)||'room',o:(ch.sc&&ch.sc.o)||'none',title:ch.t,where:ch.where,lines:ch.lines,done}); }
+/* the text of a story line: {REC} is the record, {RES} the true result of the last fight */
+function storyHow(){
+  const h=STORY&&STORY.hist&&STORY.hist[0]; if(!h) return '';
+  const w=h.win?'You win':'You lose', how=String(h.how||'').toLowerCase(), rd=h.rd?' in round '+nw(h.rd):'';
+  if(how.indexOf('sub')>=0) return w+' by submission'+rd+'.';
+  if(how.indexOf('tko')>=0) return w+' by TKO'+rd+'.';
+  if(how.indexOf('ko')>=0) return w+' by knockout'+rd+'.';
+  if(how.indexOf('decision')>=0) return w+' by decision.';
+  return w+(how?' by '+how:'')+'.';
+}
+function storyTxt(s){ return String(s).replace(/\{REC\}/g,storyLine()).replace(/\{RES\}/g,storyHow()); }
+function scEst(line){ return 1.6+storyTxt(line[1]).length*.052; }
 function scNext(){
   if(!SN) return;
   const l=SN.lines[SN.i];
@@ -4640,7 +4691,7 @@ function drawStoryScene(raw){
   cam.yaw=save.yaw; cam.cx=save.cx; cam.cz=save.cz; cam.S=save.S; cam.persp=save.persp; cam.eye=save.eye; cam.hor=save.hor;
   g.fillStyle='rgba(0,0,0,.9)'; g.fillRect(0,0,PW,7); g.fillRect(0,PH-7,PW,7);
   ptxt(SN.title.toUpperCase()+' · '+(SN.where||'').toUpperCase(),PW-8,13,5,'#8fa3c8','right',.8);
-  const txt=line[1], rev=Math.min(txt.length,Math.floor(T*52)), shown=txt.slice(0,rev), est=scEst(line), n=portrait?24:42, wrap=capWrap(shown,n);
+  const txt=storyTxt(line[1]), rev=Math.min(txt.length,Math.floor(T*52)), shown=txt.slice(0,rev), est=scEst(line), n=portrait?24:42, wrap=capWrap(shown,n);
   /* the voice follows the typing, one blip every few letters */
   if(SN.vLine!==SN.i){ SN.vLine=SN.i; SN.vAt=0; SN.vc=0; }
   if(rev>SN.vc&&rev-SN.vc<4){ const p=scPitch(line[0]);
@@ -4699,13 +4750,15 @@ function showStory(note){
   const ch=storyCh(); if(!ch) return showStoryEnd('lose');
   const stage=STORY.stage||'scene', after=stage==='after'?(STORY.lastWin?ch.afterW||ch.after:ch.afterL||ch.after):null;
   if(stage==='scene'&&ch.sc&&!STORY.flags['sc'+STORY.chap]){ STORY.flags['sc'+STORY.chap]=1; saveStory(); return startSceneStory(ch,()=>showStory(note)); }
-  const played=!!(ch.sc&&STORY.flags['sc'+STORY.chap]);
-  const lines=after||(played?[]:ch.lines), ck='c'+STORY.chap, picked=STORY.flags[ck];
+  if(stage==='after'&&after&&after.length&&!STORY.flags['af'+STORY.chap]){ STORY.flags['af'+STORY.chap]=1; saveStory();
+    return startSceneLines({bg:(ch.sc&&ch.sc.bg)||'hall',o:(ch.sc&&ch.sc.o)||'none',title:ch.t,where:'The result',lines:[['',storyHow()]].concat(after.map(l=>[l[0],storyTxt(l[1])])),done:()=>showStory(note)}); }
+  const played=!!(ch.sc&&STORY.flags['sc'+STORY.chap]), afPlayed=!!STORY.flags['af'+STORY.chap];
+  const lines=after?(afPlayed?[]:after):(played?[]:ch.lines), ck='c'+STORY.chap, picked=STORY.flags[ck];
   const last=STORY.chap===SCH.length-1;
   let h='<div class="card narrow"><h3>Story · '+esc(STORY.name)+' · '+storyLine()+' · Chapter '+(STORY.chap+1)+' of '+SCH.length+'</h3><h2>'+esc(ch.t)+'</h2>'+
     (ch.where?'<p class="dim">'+esc(ch.where)+'</p>':'')+
     (note?'<div class="quote"><p>'+esc(note)+'</p></div>':'')+
-    (lines.length?'<div class="quote">'+lines.map(l=>'<p>'+(l[0]?'<b>'+esc(l[0])+':</b> ':'')+esc(l[1])+'</p>').join('')+'</div>':'');
+    (lines.length?'<div class="quote">'+lines.map(l=>'<p>'+(l[0]?'<b>'+esc(l[0])+':</b> ':'')+esc(storyTxt(l[1]))+'</p>').join('')+'</div>':'');
   if(stage==='scene'&&ch.choice){
     if(picked==null) h+='<h3>'+esc(ch.choice.q)+'</h3><div class="row">'+ch.choice.opts.map((o,i)=>'<button class="btn'+(i?' ghost':'')+'" data-pick="'+i+'" type="button">'+esc(o.t)+'</button>').join('')+'</div>';
     else h+='<p class="dim">You chose: '+esc(ch.choice.opts[picked].t)+'</p>';
@@ -4755,9 +4808,11 @@ function showStoryCreate(){
 }
 function showStoryEnd(kind){
   const c=STORY||{}, w=c.w||0, l=c.l||0;
+  if(STORY&&!STORY.flags) STORY.flags={};
   const body=kind==='win'?['AND NEW','You are the heavyweight champion of Ringcraft FC. Clavicular hugs you with one arm, because the other shoulder is bad. Nora is on the apron with the scarf. Bendor puts the belt over your shoulder himself. Nine years. Ten fights. One night.']
     :kind==='walk'?['You stopped','Clavicular keeps the gym open two more years, then the roof wins. He dies at 68 in a flat above a laundrette, and a neighbour finds him.','Nora takes her college place, then a job far away. She rings on your birthday. The calls get shorter every year.','You work doors, then a warehouse. The blue notebook stays in a drawer with one page left.','Bendor defends three more times and retires unbeaten. At the hall of fame dinner he thanks the men who made him, and your name is not one of them, because he never learned it.','You were not broken. You stopped. And the sport never knew you were there.']
     :['Not every story ends with the belt','The judges read it out and it is not close. Bendor asks for the microphone: he is the toughest man I have fought.','You go back to the corner. Clavicular is there, and he says the only thing left to say.','Nine years. Ten fights. One night. You were still standing at the end of it, and that was the whole point.'];
+  if(STORY&&!STORY.flags['end'+kind]){ STORY.flags['end'+kind]=1; saveStory(); return startSceneLines({bg:kind==='walk'?'gym':kind==='win'?'hall':'office',o:'none',title:body[0],where:'',lines:body.slice(1).map(t=>['',t]),done:()=>showStoryEnd(kind)}); }
   if(STORY&&!STORY.saved){ retireToHOF({name:c.name||'The Prospect',nick:c.nick||'',div:'hw',w,l,ko:0,sub:0,cash:c.cash||0,fans:c.fans||0,rfc:{belts:kind==='win'?1:0,defenses:0}}); STORY.saved=1; saveStory(); }
   ov.innerHTML='<div class="card narrow"><h3>Story · '+w+'-'+l+'</h3><h2>'+esc(body[0])+'</h2>'+body.slice(1).map(t=>'<p>'+esc(t)+'</p>').join('')+
     '<div class="row"><button class="btn" id="econt" type="button">Main menu</button>'+(kind!=='walk'?'<button class="btn ghost" id="eagain" type="button">Play the story again</button>':'')+'</div></div>';

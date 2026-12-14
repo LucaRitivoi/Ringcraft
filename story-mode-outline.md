@@ -183,3 +183,10 @@ Each chapter now opens as a short scene, not a card of text.
 
 Still text only: the after-fight card, the two endings, the walk-away text.
 - The people in the scenes have voice: a small synthesized talk sound, one blip per syllable, pitched per speaker.
+
+## v1.09 — story text is a scene, and the story result is true
+
+- Every text beat now plays as a scene: chapter open, after the fight, both endings.
+- The after scene starts with the real result of the fight (win or loss, method, round).
+- Story text uses {REC} (the record) so lines do not lie about it.
+- The Ward chapter no longer says split decision when you knocked him out.
