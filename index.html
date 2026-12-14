@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.10 · 14 Dec 2026';
+const VER='v1.11 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -784,14 +784,14 @@ const STORYCTX=[
   [['A','Win this and he is on the poster. Lose it and he is back in the small halls.'],['B','The manager is here, the paper is ready. That is the whole story of this fight.']],
   [['A','Ward has been calling him out for a year. Tonight he answers with his hands.'],['B','Ward is six and nothing and he talks like he is ten and nothing. Time to find out.']],
   [['A','First ranked man in front of him. This is where the level jumps.'],['B','Rankings are not given out in this sport. They are taken.']],
-  [['A','Six weeks to get ready for an unbeaten champion. That is the offer.'],['B','Nobody turns this down. Not with a mortgage and a mother on nights.']],
+  [['A','Win this one and the champion is next. That is the whole offer.'],['B','One fight for a title shot. Nobody turns that down, not with a mortgage and a mother on nights.']],
   [['A','Bendor has not lost since before this man was born. That is the mountain.'],['B','Sixty seven and nothing. The record is not a story, it is a warning.']],
   [['A','Four years out of the cage. The body forgets. The mind does not.'],['B','He works nights now. A door, a torch and a coat. Tonight is a different job.']],
   [['A','Five hundred people in a small hall. Nothing about this feels like a title run.'],['B','It never does. That is why they call it a comeback and not a comeback party.']],
   [['A','Ward again, four years later. Both men are different. The question is who is more different.'],['B','He waited four years for this. Nobody waits that long for a soft fight.']],
   [['A','Three weeks for a fight. That is not a camp, that is a gamble.'],['B','The manager knows it too. He is buying a body, not a fighter.']],
   [['A','Six weeks with an old coach who can barely hold the pads. That is what he has.'],['B','No injections, no shortcuts. Just the gym, the bag and the clock.']],
-  [['A','The last one. A champion who has never lost, against a man with nothing left to protect.'],['B','Everything in his life fits in this cage tonight. Every round, every loss, every year.']]
+  [['A','The last one. A champion who has never lost, against a man with nothing left to protect.'],['B','Seventy one and nothing. Four years, four defences, and no holes in him.']]
 ];
 function landedSig(f){ return f.rd?f.rd.sig:0; }
 const comm={
@@ -1164,7 +1164,7 @@ function updateStrike(f,dt){
   else {
     f.strike=null; f.state='idle';
     f.recover=Math.max(f.recover,d.rec*(1+.9*clamp(f.wob||0,0,1))+(s.hit?0:d.pen));     // rocked: the hands come back slow, so he cannot fire again straight away
-    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.9:2.3, C=s.cost||d.st*2.5; tire(f,C*(mul-.6),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
+    if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<(o.slip.win||o.slip.dur)+.12), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.9:2.3, C=s.cost||d.st*2.5; tire(f,C*(mul-.6),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
       if(ev&&o.state==='idle'&&!o.gpos){ o.cWin=Math.max(o.cWin||0,.55); if(d.pw>.75&&Math.random()<.55) popup({x:o.pose.head.x,y:o.pose.head.y+.5,z:o.pose.head.z},dk?'DUCKED':'SLIPPED','#7fe3a8'); }   // a clean evade is your moment to answer
       if(!isGnp(s.key)&&o.state!=='down'&&hdist(f,o)<1.6) comm.miss(f,o,s.key,sl?'slip':dk?'duck':null); }
     return;
@@ -1175,7 +1175,7 @@ function updateStrike(f,dt){
   if(!s.hit&&((s.phase==='ext'&&(t-dw)/de>.55)||s.phase==='hold')&&(o.state!=='down'||(isGnp(s.key)&&!o.getting))){
     const z=zonePt(o,d.zone);
     /* a man who has slipped the line or ducked is a smaller target: the glove has to arrive on him, not near him */
-    const evd=(o.slip.dir&&o.slip.t<o.slip.dur*.92)||o.duck>.55;
+    const evd=(o.slip.dir&&o.slip.t<(o.slip.win||o.slip.dur))||o.duck>.55;
     const rad=zr(d.zone)*(evd?(isFoot(d)?.85:.5):1)+(isFoot(d)?.03:0);
     if(dist3(pos,z)<rad){ s.hold={x:pos.x,y:pos.y,z:pos.z}; resolveHit(f,o,s,pos,z); }
   }
@@ -1210,7 +1210,7 @@ function resolveHit(a,o,s,pos,z){
   else o.ccT=Math.max(o.ccT,.4);
   if(game.match&&game.match.boss&&a===E&&!blocked){ o.hp.head.cur=0; o.hp.head.perm=0; knockDown(o,true,'head'); return; }   // chapter 6: one clean shot ends it
   const zm=d.zone==='head'?1:d.zone==='body'?.85:.5, k=blocked?.3:1;
-  const tough=1-.35*o.wob;                                             // survival instinct: a wobbled fighter tucks his chin
+  const tough=1-.16*o.wob;                                             // survival instinct: a wobbled fighter tucks his chin
   dmg*=tough;
   zoneDmg(o,d.zone,dmg*ZDMG[d.zone]);
   const sc=dmg*zm*(blocked?.4:1); a.score+=sc; a.rscore+=sc; o.rtaken+=dmg; a.landed++; a.rlanded++;
@@ -1376,9 +1376,9 @@ function fenceInfo(f){
 }
 function doDodge(f,dir){ if(NET.on&&NET.g){ if(f===E) netSend({t:'a',a:'dd',d:dir}); return; }
   if(f.gpos||f.dodgeCd>0||f.state!=='idle'||f.stun>0||f.stamina<6||game.state!=='fight') return false;
-  if(dir==='back'){ f.dodgeCd=.36; f.stamina-=3; f.kx-=f.Fx*3.4; f.kz-=f.Fz*3.4; f.leanV-=9; return true; }   // sway back: lean away and hop out of range
-  f.slip.dir=dir; f.slip.t=0; f.slip.dur=dir?.36:.44; f.dodgeCd=.4; tire(f,3.5,.12);
-  if(dir){ f.kx+=f.Rx*dir*2.6; f.kz+=f.Rz*dir*2.6; }        // a real step off the line, not a lean
+  if(dir==='back'){ f.dodgeCd=.24; f.stamina-=3; f.kx-=f.Fx*4.8; f.kz-=f.Fz*4.8; f.leanV-=13; return true; }   // sway back: snap away and hop out of range
+  f.slip.dir=dir; f.slip.t=0; f.slip.dur=dir?.22:.26; f.slip.win=dir?.34:.38; f.dodgeCd=.26; tire(f,3.5,.12);
+  if(dir){ f.kx+=f.Rx*dir*3.9; f.kz+=f.Rz*dir*3.9; }        // a real step off the line, not a lean
   return true;
 }
 
@@ -1465,7 +1465,7 @@ function stepFighter(f,dt,t){
   const fr=f.state==='down'?(f.fall<.97?24:4.5):f.hop>.02?2.6:(f.stun>0||f.wob>.5||f.recover>.25)?3.4:(f.blk>.45||f.duck>.4)?9:6;
   const kd=Math.exp(-dt*fr); f.kx*=kd; f.kz*=kd;
   const dIn=(f.state==='down')?0:((f.duckIn||(f.slip.dir===0&&f.slip.t<f.slip.dur)||f.state==='shoot'||f.sprT>0)?1:0);
-  f.duck+=(dIn-f.duck)*(1-Math.exp(-dt*13));
+  f.duck+=(dIn-f.duck)*(1-Math.exp(-dt*22));
   // guard recovers when you stop eating shots on it; a broken guard comes back after a moment
   f.gHitT+=dt;
   if(f.guardBrk>0){ f.guardBrk-=dt; if(f.guardBrk<=0) f.guard=35; }
@@ -1481,7 +1481,7 @@ function stepFighter(f,dt,t){
   if(f.wob>.25){ f.hd.vv+=Math.sin(t*4.1+f.ph)*f.wob*.9*dt*60*SC*6; f.hd.vy+=Math.cos(t*3.3)*f.wob*.5*dt*60*SC*6; }   // head lolls when he is out on his feet
   const h=f.hd, hk=150-60*f.wob, hd2=2*Math.sqrt(hk)*(.82-.25*f.wob);          // softer, near-critically damped neck: smooth, and floppier when hurt
   h.vu+=(-h.u*hk-h.vu*hd2)*dt; h.vv+=(-h.v*hk-h.vv*hd2)*dt; h.vy+=(-h.y*hk-h.vy*hd2)*dt; h.u=clamp(h.u+h.vu*dt,-.2,.2); h.v=clamp(h.v+h.vv*dt,-.2,.2); h.y=clamp(h.y+h.vy*dt,-.14,.11);
-  f.htwV+=(-f.htw*110-f.htwV*15)*dt; f.htw=clamp(f.htw+f.htwV*dt,-.9,.9);
+  f.htwV+=(-f.htw*160-f.htwV*20)*dt; f.htw=clamp(f.htw+f.htwV*dt,-.9,.9);
   let lt=.08;
   if(f.strike){ const s=f.strike, d=s.def; lt=s.phase==='wind'?.08-d.lean*.5:s.phase==='ret'?.08:.08+d.lean*2; }   // the chest drives over the front foot on the way out, and rocks back on the return
   f.leanT=lt; f.leanV+=((f.leanT-f.leanA)*110-f.leanV*13)*dt; f.leanA=clamp(f.leanA+f.leanV*dt,-.7,.8);
@@ -2942,8 +2942,8 @@ function updateCamera(raw){
   if(FO){ const k2=1-Math.exp(-raw*2.2); cam.cx=lerp(cam.cx,FO.x,k2); cam.cz=lerp(cam.cz,FO.z,k2); cam.S=lerp(cam.S,FO.S*(portrait?.8:1)*(PW/384),k2); return; }
   cam.cx=lerp(cam.cx,(ap.x+ae.x)/2,k); cam.cz=lerp(cam.cz,(ap.z+ae.z)/2,k);
   const live=game.state==='fight';
-  const pr=live?clamp(P.wob*1.1+Math.max(0,(P.rock-55)/45)*.5,0,1):0, erk=live?clamp(E.wob,0,1):0;
-  cam.rk=lerp(cam.rk,pr,1-Math.exp(-raw*(pr>cam.rk?6:1.5))); cam.erk=lerp(cam.erk,erk,1-Math.exp(-raw*3));
+  const pr=live?clamp(P.wob*1.3+Math.max(0,(P.rock-55)/45)*.6,0,1):0, erk=live?clamp(E.wob,0,1):0;
+  cam.rk=lerp(cam.rk,pr,1-Math.exp(-raw*(pr>cam.rk?9:1.8))); cam.erk=lerp(cam.erk,erk,1-Math.exp(-raw*3));
   const want=clamp(PW*.84/(sep+2.0),portrait?44:42,portrait?72:66)*(1+.1*cam.erk)*(1+clamp(game.zoomK,0,1)*.04);   // closer to the action than before, and flatter
   cam.S=lerp(cam.S,want,1-Math.exp(-raw*3));
 }
@@ -4519,18 +4519,18 @@ function storyYou(){
 }
 const SCH=[
  {t:'Small hall',where:'Sports hall · 300 seats',sc:{bg:'hall',o:'clav'},
-  lines:[['','The purse is 2,000 dollars. Nora needs school shoes.'],['CLAVICULAR','You are not nervous. You are early. That is all this is.'],['RUTH','I paid Clavicular this month, so win. He needs a roof.'],['','She cleaned that gym floor for a year with a bad back. You remember every Sunday.']],
+  lines:[['','Two thousand dollars for the fight. Nora needs school shoes.'],['CLAVICULAR','You are not nervous. You are early. That is all this is.'],['RUTH','I paid Clavicular this month, so win. He needs a roof.'],['','Ruth cleaned that gym floor for a year with a bad back, so that Clavicular would keep you. You remember every Sunday.'],['NORA','I laced your left boot. The old lace was going.']],
   choice:{q:'How do you walk out?',opts:[{t:'Quiet, head down',stam:1},{t:'Play to the crowd',fans:5}]},
   fight:{id:'pavlov'},
   afterW:[['','Pavlov drops his right hand when he steps in. You found it when it mattered.'],['CLAVICULAR','You fight like a man with a house payment. Good.']],
   afterL:[['','Pavlov was sharper than the tape said. You learn that the hard way, in front of three hundred people.'],['CLAVICULAR','You fight like a man with a house payment. That part was right.']]},
  {t:'The Proving Ground',where:'Cable show · half-full arena',sc:{bg:'hall',o:'black'},
-  lines:[['BLACK','Win tonight and we sign you. Finish him and we sign you faster.'],['RUTH','They will hand you a paper when you are happy and tired. Read it out loud to Clavicular.'],['CLAVICULAR','Finish him in the first round. That is the whole deal.']],
+  lines:[['BLACK','I am Dana Black. I run this promotion, and I do not sign men I have not watched.'],['BLACK','Win tonight and we sign you. Finish him and we sign you faster.'],['RUTH','They will hand you a paper when you are happy and tired. Read it out loud to Clavicular.'],['CLAVICULAR','Finish him in the first round. That is the whole deal.']],
   choice:{q:'The contract',opts:[{t:'Read every line',flag:'read'},{t:'Sign it and go home',cash:2000}]},
   fight:{id:'renner'},
   after:[['','Signed. Clavicular reads the paper later and says only: Five fights. Fine. We will be careful.']]},
  {t:'Iron Circuit',where:'Casino ballroom · first main event',sc:{bg:'hall',o:'ward'},
-  lines:[['WARD','Four fights, four wins, four tomato cans. I have been calling your name for a year.'],['CLAVICULAR','He is loud because he is good. Do not let him make it a street fight.']],
+  lines:[['WARD','{REC} and nobody outside this room knows your name. I have been calling it out for a year.'],['CLAVICULAR','He is loud because he is good. Do not let him make it a street fight.'],['WARD','Six and nothing. Look it up. Then look at who you beat.']],
   choice:{q:'Ward will not stop talking',opts:[{t:'Say nothing',flag:'quiet'},{t:'Say it back',fans:8}]},
   fight:{id:'ward',rec:[6,0]},
   after:[['','Ward in the corridor, gloves still on: Again. Soon.'],['','He means it.']]},
@@ -4538,25 +4538,25 @@ const SCH=[
   lines:[['CLAVICULAR','He will try to take you down. Everybody tries when they feel your hands.'],['RUTH','Three thousand from the show, and his roof still leaks. First bill, every time, is the roof.']],
   choice:{q:'What do you work on?',opts:[{t:'Wrestling',camp:'wrestling'},{t:'Striking',camp:'striking'},{t:'Study the tape',camp:'study'}]},
   fight:{id:'lambert',rec:[18,4]},
-  afterW:[['CLAVICULAR','{REC}. Now they know your name.']],
+  afterW:[['CLAVICULAR','The record says {REC}. Now they know your name.']],
   afterL:[['CLAVICULAR','First loss. Same as after your first win: now we know.']]},
  {t:'The call',where:'Dana Black office',sc:{bg:'office',o:'black'},
-  lines:[['BLACK','Bendor needs an opponent. Six weeks. It is early. It is also the only offer like this you will ever get.'],['CLAVICULAR','He will hurt you. Not beat you. Hurt you.'],['NORA','If you say no, do we lose the house?'],['RUTH','Do not tell me you are doing this for us. I worked nights my whole life. I did not need a belt.']],
-  choice:{q:'The offer',opts:[{t:'Take the fight now',flag:'now'},{t:'Ask for a full camp',flag:'wait'}]},
+  lines:[['BLACK','One more win and I can make the call. Bendor needs an opponent in six weeks, and I need a name to give him.'],['CLAVICULAR','The man in front of you is Moala. A kicker with thirteen wins and no fear of big men.'],['CLAVICULAR','Win that one, and the champion is next. Not before.'],['NORA','If you say no, do we lose the house?'],['RUTH','Do not tell me you are doing this for us. I worked nights my whole life. I did not need a belt.']],
+  choice:{q:'The offer',opts:[{t:'Say yes to both fights',flag:'now'},{t:'Ask for a full camp first',flag:'wait'}]},
   fight:{id:'moala',rec:[13,2],rounds:5},
-  after:[['','{REC}. The belt is one fight away and it does not feel real.']]},
+  after:[['','The record says {REC}. The title shot is signed, and the belt is one fight away.']]},
  {t:'Bendor',where:'Title fight · 5 rounds',sc:{bg:'hall',o:'bendor'},
   lines:[['BLACK','Smile. You are on the poster.'],['CLAVICULAR','Whatever happens in there, you come back to this corner.'],['','The media have you winning. So do you. He has not lost since before you were born.'],['BENDOR','Good luck. I mean that.']],
   fight:{id:'bendor',rec:[67,0],rounds:5,title:1,boss:1},
   after:[['','The lights. The ceiling. A voice you cannot hear.'],['','Hospital. Medical suspension. A text from Dana Black: we will talk when you are ready.'],['NORA','I am not crying. Somebody has to be calm.'],['CLAVICULAR','You are 21. You have a whole life. That is the truth and it is also the worst thing I can say to you.']]},
  {t:'The four years',where:'No fight',sc:{bg:'room',o:'ruth'},
-  lines:[['','You work nights on the door of a club. The roof at the gym still leaks.'],['','Ruth has a stroke in the second year. She still asks about the record.'],['RUTH','Five and nothing.'],['','Five and one, Mum. The one did not count.'],['RUTH','It counted. That is why you have to go again.'],['','She dies in the spring, in her sleep, with Nora holding her hand.'],['CLAVICULAR','I will tape your hands one more time. One. Then I am too old.']],
+  lines:[['','You work nights on the door of a club. The roof at the gym still leaks.'],['','Ruth has a stroke in the second year. She still asks about the record.'],['RUTH','{REC}. I say it every night in my head, like a prayer.'],['','Mum. That is a record, not a life.'],['RUTH','It is the same thing. That is why you have to go again.'],['','She dies in the spring, in her sleep, with Nora holding her hand.'],['CLAVICULAR','I will tape your hands one more time. One. Then I am too old.']],
   choice:{q:'Nora asks you a question',opts:[{t:'Come back',flag:'back'},{t:'Walk away for good',end:'walk'}]}},
  {t:'Five hundred people',where:'Small hall again',sc:{bg:'hall',o:'clav'},
   lines:[['CLAVICULAR','Do not be the man you were. He is gone. Be the man you are.'],['NORA','I am not watching from the corridor. I am in the front row. With her scarf.']],
   choice:{q:'What does the camp work on?',opts:[{t:'Push the pace',camp:'striking'},{t:'Protect the chin',camp:'wrestling'}]},
   fight:{id:'semenov',rec:[20,12]},
-  afterW:[['','{REC}. The phone rings the next morning.']],
+  afterW:[['','The record says {REC}. The phone rings the next morning.']],
   afterL:[['CLAVICULAR','Now we know. The phone is quiet for two weeks, then Dana Black calls anyway.']]},
  {t:'Ward, again',where:'Ringcraft FC · main card',sc:{bg:'hall',o:'ward'},
   lines:[['WARD','Four years. I waited. I want the version of you that beat me, not the one Bendor broke.'],['CLAVICULAR','He is faster than you remember. You are slower than you think. Use your head.']],
@@ -4571,8 +4571,8 @@ const SCH=[
   lines:[['CLAVICULAR','Every round, I want you to hear my voice. In the fight you will not hear it, and you will still need it.'],['BLACK','The doctor will sign anything if the number is right. One injection and the ribs hold.'],['CLAVICULAR','No. I have watched one of my fighters go in broken. Not this one.'],['NORA','I do not need you to win. I need you to come home and eat something.']],
   choice:{q:'The injection',opts:[{t:'Take it',flag:'needle'},{t:'Refuse it',wear:6}]}},
  {t:'Daniel Bendor',where:'Title fight · 5 rounds',sc:{bg:'hall',o:'bendor'},
-  lines:[['','Clavicular is last out, limping. Nora is in the front row with her scarf.'],['BENDOR','You earned this one. I did not give you the first one.'],['CLAVICULAR','One round at a time. That is all any fight has ever been.']],
-  fight:{id:'bendor',rec:[71,0],rounds:5,title:1},
+  lines:[['','Clavicular is last out, limping. Nora is in the front row with her scarf.'],['','Four years and four defences. Bendor is 71 and 0, and he is still the best man alive.'],['BENDOR','You earned this one. I did not give you the first one.'],['CLAVICULAR','One round at a time. That is all any fight has ever been.']],
+  fight:{id:'bendor',rec:[71,0],rounds:5,title:1,boss2:1},
   afterW:[['','AND NEW. Bendor takes the belt off himself and puts it over your shoulder.'],['BENDOR','Write {REC} in the book. She would want the last page used.']],
   afterL:[['BENDOR','He is the toughest man I have fought.'],['','You go back to the corner, where Clavicular is waiting.']]}
 ];
@@ -4648,6 +4648,9 @@ function scBack(id,T){
 }
 /* the people in the scenes talk: one small synthesized blip per syllable, pitched per speaker */
 const SCP={clav:92,black:124,ward:96,ruth:170,nora:188,bendor:74,you:112};
+/* who the people are: a scene names the speaker and says what he is to you, so nobody arrives without an introduction */
+const SCROLE={clav:'your coach',ruth:'your mother',nora:'your sister',black:'the promoter',ward:'your rival',bendor:'the unbeaten champion'};
+const scRole=who=>SCROLE[String(who||'').toLowerCase()]||'';
 function scPitch(who){ if(!who) return 0; const u=who.toUpperCase(); for(const k in SCP) if(u.indexOf(k.toUpperCase())>=0) return SCP[k]; return SCP.you; }
 function scVox(f,dur,g){
   if(!AC) return; const n=AC.currentTime;
@@ -4679,19 +4682,21 @@ function drawStoryScene(raw){
   scBack(SN.bg,game.t);
   const save={yaw:cam.yaw,cx:cam.cx,cz:cam.cz,S:cam.S,persp:cam.persp,eye:cam.eye,hor:cam.hor};
   const push=1+.05*Math.min(1,SN.T/9);                                    // the shot creeps in, like a camera on a dolly
-  cam.yaw=0; cam.cx=0; cam.cz=0; cam.persp=0; cam.S=(portrait?62:72)*push;
+  cam.yaw=0; cam.cx=0; cam.cz=0; cam.persp=0; cam.S=(portrait?46:72)*push;
   const who=line[0], talkL=!who||who==='YOU', talkR=!!who&&who!=='YOU', t=game.t;
   const nod=Math.sin(t*1.4)*.012, spk=talkL?.03*Math.sin(t*7):0, spk2=talkR?.03*Math.sin(t*7):0, sway=Math.sin(t*.9)*.02;
   SN.gL=SN.gL||mkRig(); SN.gR=SN.gR||mkRig();
   if(!SN.youLook) scCastYou();
   const hands=(x,yaw)=>{ const f={x:Math.cos(yaw),z:Math.sin(yaw)}, r={x:-f.z,z:f.x};
     return {L:{x:x+f.x*.07-r.x*.19,y:.86+sway,z:f.z*.07-r.z*.19},R:{x:x+f.x*.07+r.x*.19,y:.86+sway,z:f.z*.07+r.z*.19}}; };
-  drawPerson({x:-.95,z:0,yaw:0,walk:0,spd:0,nod:nod+spk,crouch:0,arms:hands(-.95,0),g:SN.gL},'SCYOU');
-  if(SN.o!=='none') drawPerson({x:.95,z:0,yaw:Math.PI,walk:0,spd:0,nod:nod+spk2,crouch:SN.o==='ruth'?.28:0,arms:SN.o==='ruth'?null:hands(.95,Math.PI),g:SN.gR},'SC'+SN.o.toUpperCase());
+  const sep=portrait?.58:.95;                                                 // a phone screen is narrow: the two of them stand closer, so both fit
+  drawPerson({x:-sep,z:0,yaw:0,walk:0,spd:0,nod:nod+spk,crouch:0,arms:hands(-sep,0),g:SN.gL},'SCYOU');
+  if(SN.o!=='none') drawPerson({x:sep,z:0,yaw:Math.PI,walk:0,spd:0,nod:nod+spk2,crouch:SN.o==='ruth'?.28:0,arms:SN.o==='ruth'?null:hands(sep,Math.PI),g:SN.gR},'SC'+SN.o.toUpperCase());
   cam.yaw=save.yaw; cam.cx=save.cx; cam.cz=save.cz; cam.S=save.S; cam.persp=save.persp; cam.eye=save.eye; cam.hor=save.hor;
   g.fillStyle='rgba(0,0,0,.9)'; g.fillRect(0,0,PW,7); g.fillRect(0,PH-7,PW,7);
-  ptxt(SN.title.toUpperCase()+' · '+(SN.where||'').toUpperCase(),PW-8,13,5,'#8fa3c8','right',.8);
-  const txt=storyTxt(line[1]), rev=Math.min(txt.length,Math.floor(T*52)), shown=txt.slice(0,rev), est=scEst(line), n=portrait?24:42, wrap=capWrap(shown,n);
+  if(!portrait) ptxt((SN.title+' · '+(SN.where||'')).toUpperCase(),PW-8,13,5,'#8fa3c8','right',.8);
+  if(typeof STORY!=='undefined'&&STORY) ptxt('CHAPTER '+(STORY.chap+1)+' · '+storyLine(),8,13,5,'#8fa3c8','left',.8);
+  const txt=storyTxt(line[1]), rev=Math.min(txt.length,Math.floor(T*52)), shown=txt.slice(0,rev), est=scEst(line), n=portrait?20:42, wrap=capWrap(shown,n);
   /* the voice follows the typing, one blip every few letters */
   if(SN.vLine!==SN.i){ SN.vLine=SN.i; SN.vAt=0; SN.vc=0; }
   if(rev>SN.vc&&rev-SN.vc<4){ const p=scPitch(line[0]);
@@ -4699,7 +4704,9 @@ function drawStoryScene(raw){
   SN.vc=rev;
   const bh=wrap.length*9+22, by=PH-7-bh;
   g.fillStyle='rgba(6,9,30,.9)'; g.fillRect(6,by,PW-12,bh); g.fillStyle='#ffc23d'; g.fillRect(6,by,3,bh);
-  if(line[0]) ptxt(line[0],14,by+9,5,'#ffc23d','left');
+  const role=scRole(line[0]);
+  if(SN.i>0){ const pv=storyTxt(SN.lines[SN.i-1][1]), cut=n*2-6; ptxt(pv.length>cut?pv.slice(0,cut)+'...':pv,14,by-7,5,'#6f7f96','left',.75); }
+  if(line[0]) ptxt(line[0]+(role?' · '+role.toUpperCase():''),14,by+9,5,'#ffc23d','left');
   wrap.forEach((l,i)=>ptxt(l,14,by+(line[0]?17:10)+i*9,6,'#f2f4f8','left'));
   if(T>est*.7) ptxt('TAP',PW-10,by+bh-5,4,'#93a3b3','right',.6+.4*Math.sin(game.t*6));
   if(SN.i>=SN.lines.length-1&&T>est) ptxt('TAP TO GO ON',PW/2,by-8,4,'#93a3b3','center',.5+.5*Math.sin(game.t*4));
@@ -4714,7 +4721,8 @@ function storyDiff(){ return (STORY&&STORY.diff)||'normal'; }
 function storyCh(){ return STORY?SCH[STORY.chap]:null; }
 function storyMatch(){
   const ch=storyCh(), f=ch.fight||{};
-  const m={p:storyYou(),e:sFoeSpec(f.id,f.rec),rounds:f.rounds||3,title:!!f.title,mode:'story',boss:f.boss?1:0,diffK:storyDiff()};
+  const m={p:storyYou(),e:sFoeSpec(f.id,f.rec),rounds:f.rounds||3,title:!!f.title,mode:'story',boss:f.boss?1:0,boss2:f.boss2?1:0,diffK:storyDiff()};
+  if(f.boss2){ const e=m.e; for(const k in e.stats) e.stats[k]=+(e.stats[k]*1.09).toFixed(3); e.skill=Math.min(.96,(e.skill||.8)+.18); }   // the second Bendor fight: faster, tougher, smarter than the first
   const camp=STORY.flags.camp;
   if(camp==='striking'){ m.p.stats.power*=1.05; m.p.stats.speed*=1.05; }
   else if(camp==='wrestling') m.p.gx={grap:1.12,tdd:1.12};
@@ -4758,7 +4766,7 @@ function showStory(note){
   let h='<div class="card narrow"><h3>Story · '+esc(STORY.name)+' · '+storyLine()+' · Chapter '+(STORY.chap+1)+' of '+SCH.length+'</h3><h2>'+esc(ch.t)+'</h2>'+
     (ch.where?'<p class="dim">'+esc(ch.where)+'</p>':'')+
     (note?'<div class="quote"><p>'+esc(note)+'</p></div>':'')+
-    (lines.length?'<div class="quote">'+lines.map(l=>'<p>'+(l[0]?'<b>'+esc(l[0])+':</b> ':'')+esc(storyTxt(l[1]))+'</p>').join('')+'</div>':'');
+    (lines.length?'<div class="quote">'+lines.map(l=>'<p>'+(l[0]?'<b>'+esc(l[0])+'</b>'+(scRole(l[0])?' <span class="dim">'+esc(scRole(l[0]))+'</span>':'')+': ':'')+esc(storyTxt(l[1]))+'</p>').join('')+'</div>':'');
   if(stage==='scene'&&ch.choice){
     if(picked==null) h+='<h3>'+esc(ch.choice.q)+'</h3><div class="row">'+ch.choice.opts.map((o,i)=>'<button class="btn'+(i?' ghost':'')+'" data-pick="'+i+'" type="button">'+esc(o.t)+'</button>').join('')+'</div>';
     else h+='<p class="dim">You chose: '+esc(ch.choice.opts[picked].t)+'</p>';
@@ -5159,6 +5167,7 @@ function beginRound(){
   const D=DIFF[(game.match&&game.match.diffK)||diff];
   Object.assign(AI,{st,styleKey:em.style||'counter',sig:em.sig||(em.id?sigFor(em.id,em.style||'counter'):null),sigT:-9,combo:[],dodgeT:0,dodgeDelay:0,moveT:0,mF:0,mS:0,sided:false,hitRoll:false,pace:D.pace,skill:clamp(sk+.06+.04*rr+D.skill,.15,.98),react:clamp((st.react*(.8+.45*sk)+.04*rr)*D.react,.1,.97),aggr:(st.aggr*(.8+.3*sk)+.04*rr)*D.aggr});
   if(game.match&&game.match.camp==='study'){ AI.react*=.85; AI.skill*=.95; }
+  if(game.match&&game.match.boss2){ AI.react=Math.min(.97,AI.react*1.1); AI.skill=Math.min(.98,AI.skill+.07); AI.aggr*=1.08; }
   if(game.match&&game.match.boss){ AI.pace=.3; AI.aggr=1.9; AI.skill=.92; }   // chapter 6: he walks you down and does not stop
   if(game.round===1) COM.flags={}; comm.round(game.round,game.round===game.rounds&&game.rounds>1); game.seg={t:0,n:0}; game.popups.length=0; game.parts.length=0; sfx.bell(1); ctl.hidden=false; pauseBtn.hidden=false; viewBtn.hidden=false; muteBtn.hidden=false;
 }
