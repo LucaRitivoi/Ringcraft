@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.04 · 14 Dec 2026';
+const VER='v1.05 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1158,6 +1158,7 @@ function resolveHit(a,o,s,pos,z){
   dmg*=1-red;                                          // the guard takes most of a blocked shot: red is what got through
   if(!blocked){ o.cc=o.ccT>0?o.cc+1:1; o.ccT=1.0; dmg*=Math.max(.5,1-.11*(o.cc-1)); }
   else o.ccT=Math.max(o.ccT,.4);
+  if(game.match&&game.match.boss&&a===E&&!blocked){ o.hp.head.cur=0; o.hp.head.perm=0; knockDown(o,true,'head'); return; }   // chapter 6: one clean shot ends it
   const zm=d.zone==='head'?1:d.zone==='body'?.85:.5, k=blocked?.3:1;
   const tough=1-.35*o.wob;                                             // survival instinct: a wobbled fighter tucks his chin
   dmg*=tough;
@@ -1230,6 +1231,7 @@ function resolveHit(a,o,s,pos,z){
   if(!blocked&&o.state!=='down'&&d.zone!=='leg'&&pw>=1.02&&Math.random()<clamp((pw-1)*.026+clamp((55-o.stamina)/55,0,1)*.014+(exposed?.02:0),0,.06)){
     o.flashKO=true; knockDown(o,true,d.zone); return;
   }
+  if(game.match&&game.match.boss&&o===E){ for(const k in o.hp){ o.hp[k].cur=100; o.hp[k].perm=100; } o.rock=0; o.wob=0; o.stamina=Math.min(100,o.stamina+6); }   // he cannot be hurt
   if(o.state!=='down'){
     const zn=o.hp[d.zone];
     if(zn.cur<=0){ const fin=zn.perm<=(d.zone==='head'?30:20); knockDown(o,fin,d.zone); if(!fin) zn.cur=Math.max(zn.perm*.5,18); }   // emptied a bar: down, and out if the permanent damage is too deep
@@ -3715,7 +3717,8 @@ const DIFF={
   easy:  {name:'Easy',  skill:-.45,react:.3, aggr:.72,pace:1.8, power:.66,chin:.75},
   normal:{name:'Normal',skill:-.28,react:.56,aggr:.88,pace:1.32,power:.82,chin:.86},
   hard:  {name:'Hard',  skill:-.19,react:.67,aggr:.96,pace:1.16,power:.88,chin:.9},
-  pro:   {name:'Pro',   skill:.18, react:1.2,aggr:1.5, pace:.6, power:1.15,chin:1.12}
+  pro:   {name:'Pro',   skill:.18, react:1.2,aggr:1.5, pace:.6, power:1.15,chin:1.12},
+  legendary:{name:'Legendary',skill:.34,react:1.4,aggr:1.7,pace:.5,power:1.3,chin:1.2}
 };
 /* game speed: the whole fight runs on this clock (strikes, footwork, the computer). The round clock stays in real seconds. */
 const SPEEDS={relaxed:{name:'Relaxed',k:.74},standard:{name:'Standard',k:.85},arcade:{name:'Arcade',k:1}};
@@ -3813,7 +3816,7 @@ function tape(m){
 function startMatch(m){ game.match=m; newFight(); }
 function showTape(m,back){
   const d=divOf(m.e.div);
-  ov.innerHTML='<div class="card narrow tapeanim"><h3>'+(m.org?ORG[m.org].name+' · ':'')+(m.title?d.name+' title fight':d.name+' bout')+' · '+m.rounds+' rounds · '+(m.mode==='vs'?'2 players':DIFF[diff].name)+'</h3>'+tape(m)+
+  ov.innerHTML='<div class="card narrow tapeanim"><h3>'+(m.org?ORG[m.org].name+' · ':'')+(m.title?d.name+' title fight':d.name+' bout')+' · '+m.rounds+' rounds · '+(m.mode==='vs'?'2 players':DIFF[m.diffK||diff].name)+'</h3>'+tape(m)+
     '<div class="row"><button class="btn" id="tgo" type="button">Fight</button><button class="btn ghost" id="tback" type="button">Back</button></div></div>';
   hideHUD(); game.match=m; makeFighters(); try{ sfx.react('roar',.35); }catch(e){}
   $('tgo').onclick=()=>{ audioInit(); startMatch(m); };
@@ -4433,6 +4436,197 @@ function showCarCreate(){
   $('cbeard').onclick=()=>{ keep(); c.beard=!c.beard; showCarCreate(); }; $('cbald').onclick=()=>{ keep(); c.bald=!c.bald; showCarCreate(); };
   $('cback').onclick=showMenu; $('cgo').onclick=()=>{ keep(); audioInit(); carNew(); showCareer(); };
 }
+/* ---------- STORY MODE: one written career, twelve chapters, ten fights ----------
+   Its own save. A chapter is data: some lines, one choice, one fight. The fights are the normal game.
+   Chapter 6 is the exception: Bendor cannot be hurt and one clean shot ends it, because the story needs that loss. */
+const STORY_KEY='ringcraft.story';
+let STORY=null; try{ STORY=JSON.parse(localStorage.getItem(STORY_KEY)||'null'); if(STORY&&STORY.v!==1) STORY=null; }catch(e){ STORY=null; }
+function saveStory(){ try{ localStorage.setItem(STORY_KEY,JSON.stringify(STORY)); }catch(e){} }
+const SCO={name:'',nick:'',style:'mma',skin:'fair',hair:'dark',beard:false,bald:false,tr:0,diff:'normal'};
+const SDIFFS=['easy','normal','hard','legendary'];
+/* the hand-written opponents. The roster men (Lambert, Moala, Kozak, Bendor) keep their look and traits. */
+const SFOES={
+  pavlov:{first:'Miro',last:'Pavlov',from:'Poland',style:'brawler',rec:[8,9],skin:'pale',hair:'brown',beard:true,tr:2,skill:.42,st:{power:1.16,speed:.86,chin:.95,reach:1.02,cardio:.9}},
+  renner:{first:'Tobias',last:'Renner',from:'Germany',style:'pressure',rec:[6,0],skin:'fair',hair:'light',beard:false,tr:5,skill:.52,st:{power:1.18,speed:1.02,chin:1,reach:1.02,cardio:1.02}},
+  ward:{first:'Cassius',last:'Ward',from:'USA',style:'mma',rec:[6,0],skin:'deep',hair:'black',beard:false,tr:7,skill:.6,st:{power:1.22,speed:1.08,chin:1.05,reach:1.05,cardio:1.02}},
+  semenov:{first:'Bohdan',last:'Semenov',from:'Ukraine',style:'counter',rec:[20,12],skin:'fair',hair:'grey',beard:true,tr:0,skill:.62,st:{power:1.14,speed:.92,chin:1.12,reach:1.06,cardio:.95}}
+};
+function sFoeSpec(id,rec){
+  const f=SFOES[id];
+  if(f) return {id,name:f.last.toUpperCase(),full:f.first+' '+f.last,nick:'',from:f.from,style:f.style,styleName:STYLES[f.style].name,blurb:'',rec:rec||f.rec,sig:sigFor(id,f.style),
+    look:{skin:SKINS[f.skin],hair:HAIRS[f.hair],beard:f.beard,bald:false,trunks:TRUNKS[f.tr],seed:id.length*17+3},stats:Object.assign({},f.st),bulk:divOf('hw').bulk,skill:f.skill,div:'hw'};
+  const s=rosterSpec(id); if(rec) s.rec=rec; return s;
+}
+function storyYou(){
+  const b=divOf('hw').base, m=STYLE_MOD[STORY.style]||{}, g=1+.012*(STORY.w||0), st={};
+  for(const k of ['power','speed','chin','reach','cardio']) st[k]=+((b[k]+(m[k]||0))*g).toFixed(3);
+  const last=(STORY.name.trim().split(/\s+/).pop()||'YOU').toUpperCase().slice(0,12);
+  return {id:'you',name:last,full:STORY.name,nick:STORY.nick||'',from:'',style:STORY.style,styleName:STYLES[STORY.style].name,blurb:'',rec:[STORY.w,STORY.l],
+    look:{skin:SKINS[STORY.skin],hair:HAIRS[STORY.hair],beard:STORY.beard,bald:STORY.bald,trunks:TRUNKS[STORY.tr],seed:7},stats:st,bulk:divOf('hw').bulk,div:'hw'};
+}
+const SCH=[
+ {t:'Small hall',where:'Sports hall · 300 seats',
+  lines:[['','The purse is 2,000 dollars. Nora needs school shoes.'],['CLAVICULAR','You are not nervous. You are early. That is all this is.'],['RUTH','I paid Clavicular this month, so win. He needs a roof.'],['','She cleaned that gym floor for a year with a bad back. You remember every Sunday.']],
+  choice:{q:'How do you walk out?',opts:[{t:'Quiet, head down',stam:1},{t:'Play to the crowd',fans:5}]},
+  fight:{id:'pavlov'},
+  after:[['','Pavlov drops his right hand when he steps in. You drop him in the second.'],['CLAVICULAR','You fight like a man with a house payment. Good.']]},
+ {t:'The Proving Ground',where:'Cable show · half-full arena',
+  lines:[['BLACK','Win tonight and we sign you. Finish him and we sign you faster.'],['RUTH','They will hand you a paper when you are happy and tired. Read it out loud to Clavicular.'],['CLAVICULAR','Finish him in the first round. That is the whole deal.']],
+  choice:{q:'The contract',opts:[{t:'Read every line',flag:'read'},{t:'Sign it and go home',cash:2000}]},
+  fight:{id:'renner'},
+  after:[['','Signed. Clavicular reads the paper later and says only: Five fights. Fine. We will be careful.']]},
+ {t:'Iron Circuit',where:'Casino ballroom · first main event',
+  lines:[['WARD','Four fights, four wins, four tomato cans. I have been calling your name for a year.'],['CLAVICULAR','He is loud because he is good. Do not let him make it a street fight.']],
+  choice:{q:'Ward will not stop talking',opts:[{t:'Say nothing',flag:'quiet'},{t:'Say it back',fans:8}]},
+  fight:{id:'ward',rec:[6,0]},
+  after:[['','Split decision. Ward in the corridor: Again. Soon.'],['','He means it.']]},
+ {t:'First ranked man',where:'Ringcraft FC · early preliminaries',
+  lines:[['CLAVICULAR','He will try to take you down. Everybody tries when they feel your hands.'],['RUTH','Three thousand from the show, and his roof still leaks. First bill, every time, is the roof.']],
+  choice:{q:'What do you work on?',opts:[{t:'Wrestling',camp:'wrestling'},{t:'Striking',camp:'striking'},{t:'Study the tape',camp:'study'}]},
+  fight:{id:'lambert',rec:[18,4]},
+  afterW:[['CLAVICULAR','Four and nothing. Now they know your name.']],
+  afterL:[['CLAVICULAR','First loss. Same as after your first win: now we know.']]},
+ {t:'The call',where:'Dana Black office',
+  lines:[['BLACK','Bendor needs an opponent. Six weeks. It is early. It is also the only offer like this you will ever get.'],['CLAVICULAR','He will hurt you. Not beat you. Hurt you.'],['NORA','If you say no, do we lose the house?'],['RUTH','Do not tell me you are doing this for us. I worked nights my whole life. I did not need a belt.']],
+  choice:{q:'The offer',opts:[{t:'Take the fight now',flag:'now'},{t:'Ask for a full camp',flag:'wait'}]},
+  fight:{id:'moala',rec:[13,2],rounds:5},
+  after:[['','Five and nothing. The belt is one fight away and it does not feel real.']]},
+ {t:'Bendor',where:'Title fight · 5 rounds',
+  lines:[['BLACK','Smile. You are on the poster.'],['CLAVICULAR','Whatever happens in there, you come back to this corner.'],['','The media have you winning. So do you. He has not lost since before you were born.'],['BENDOR','Good luck. I mean that.']],
+  fight:{id:'bendor',rec:[67,0],rounds:5,title:1,boss:1},
+  after:[['','The lights. The ceiling. A voice you cannot hear.'],['','Hospital. Medical suspension. A text from Dana Black: we will talk when you are ready.'],['NORA','I am not crying. Somebody has to be calm.'],['CLAVICULAR','You are 21. You have a whole life. That is the truth and it is also the worst thing I can say to you.']]},
+ {t:'The four years',where:'No fight',
+  lines:[['','You work nights on the door of a club. The roof at the gym still leaks.'],['','Ruth has a stroke in the second year. She still asks about the record.'],['RUTH','Five and nothing.'],['','Five and one, Mum. The one did not count.'],['RUTH','It counted. That is why you have to go again.'],['','She dies in the spring, in her sleep, with Nora holding her hand.'],['CLAVICULAR','I will tape your hands one more time. One. Then I am too old.']],
+  choice:{q:'Nora asks you a question',opts:[{t:'Come back',flag:'back'},{t:'Walk away for good',end:'walk'}]}},
+ {t:'Five hundred people',where:'Small hall again',
+  lines:[['CLAVICULAR','Do not be the man you were. He is gone. Be the man you are.'],['NORA','I am not watching from the corridor. I am in the front row. With her scarf.']],
+  choice:{q:'What does the camp work on?',opts:[{t:'Push the pace',camp:'striking'},{t:'Protect the chin',camp:'wrestling'}]},
+  fight:{id:'semenov',rec:[20,12]},
+  afterW:[['','Six and one. The phone rings the next morning.']],
+  afterL:[['CLAVICULAR','Now we know. The phone is quiet for two weeks, then Dana Black calls anyway.']]},
+ {t:'Ward, again',where:'Ringcraft FC · main card',
+  lines:[['WARD','Four years. I waited. I want the version of you that beat me, not the one Bendor broke.'],['CLAVICULAR','He is faster than you remember. You are slower than you think. Use your head.']],
+  fight:{id:'ward',rec:[22,2],rounds:5},
+  after:[['','Seven and one. Ward holds your hand up with his own, and the crowd understands.']]},
+ {t:'The shortcut',where:'Dana Black office, again',
+  lines:[['BLACK','Kozak is hurt and he will not say it. Three weeks. Win, and Bendor is next. Lose, and I have no use for you.'],['CLAVICULAR','Three weeks is not a camp. It is a prayer.']],
+  choice:{q:'Three weeks',opts:[{t:'Take it hurt',wear:12},{t:'Ask for more time',cash:-10000}]},
+  fight:{id:'kozak',rec:[20,3],rounds:5},
+  after:[['KOZAK','He is not the same man he was. Nobody is, after four years. Go and see.']]},
+ {t:'The camp',where:'Six weeks',
+  lines:[['CLAVICULAR','Every round, I want you to hear my voice. In the fight you will not hear it, and you will still need it.'],['BLACK','The doctor will sign anything if the number is right. One injection and the ribs hold.'],['CLAVICULAR','No. I have watched one of my fighters go in broken. Not this one.'],['NORA','I do not need you to win. I need you to come home and eat something.']],
+  choice:{q:'The injection',opts:[{t:'Take it',flag:'needle'},{t:'Refuse it',wear:6}]}},
+ {t:'Daniel Bendor',where:'Title fight · 5 rounds',
+  lines:[['','Clavicular is last out, limping. Nora is in the front row with her scarf.'],['BENDOR','You earned this one. I did not give you the first one.'],['CLAVICULAR','One round at a time. That is all any fight has ever been.']],
+  fight:{id:'bendor',rec:[71,0],rounds:5,title:1},
+  afterW:[['','AND NEW. Bendor takes the belt off himself and puts it over your shoulder.'],['BENDOR','Write five and one in the book. She would want the last page used.']],
+  afterL:[['BENDOR','He is the toughest man I have fought.'],['','You go back to the corner, where Clavicular is waiting.']]}
+];
+function storyDiff(){ return (STORY&&STORY.diff)||'normal'; }
+function storyCh(){ return STORY?SCH[STORY.chap]:null; }
+function storyMatch(){
+  const ch=storyCh(), f=ch.fight||{};
+  const m={p:storyYou(),e:sFoeSpec(f.id,f.rec),rounds:f.rounds||3,title:!!f.title,mode:'story',boss:f.boss?1:0,diffK:storyDiff()};
+  const camp=STORY.flags.camp;
+  if(camp==='striking'){ m.p.stats.power*=1.05; m.p.stats.speed*=1.05; }
+  else if(camp==='wrestling') m.p.gx={grap:1.12,tdd:1.12};
+  else if(camp==='study') m.camp='study';
+  if(STORY.wear){ m.p.wear=STORY.wear; STORY.wear=0; saveStory(); }
+  return m;
+}
+function storyFight(){ audioInit(); showTape(storyMatch(),()=>showStory()); }
+function storyResult(win,how,rd){
+  const ch=storyCh(); if(ch.fight&&ch.fight.boss) win=false;   // chapter 6 is a loss, whatever the cards say
+  STORY.lastWin=!!win;
+  if(win) STORY.w++; else STORY.l++;
+  STORY.fights=(STORY.fights||0)+1;
+  STORY.hist=STORY.hist||[]; STORY.hist.unshift({opp:ch.fight?sFoeSpec(ch.fight.id,ch.fight.rec).full:'',win:!!win,how,rd});
+  STORY.stage='after'; delete STORY.flags.camp;
+  if(STORY.chap===SCH.length-1) STORY.final=win?'win':'lose';
+  saveStory();
+  return storyLine();
+}
+function storyLine(){ return STORY.w+'-'+STORY.l; }
+function storyPick(i){
+  const ch=storyCh(), o=ch.choice.opts[i]; if(!o) return;
+  STORY.flags['c'+STORY.chap]=i;
+  if(o.fans) STORY.fans=Math.max(0,(STORY.fans||0)+o.fans);
+  if(o.cash) STORY.cash=Math.max(0,(STORY.cash||0)+o.cash);
+  if(o.wear) STORY.wear=(STORY.wear||0)+o.wear;
+  if(o.camp) STORY.flags.camp=o.camp;
+  if(o.end){ STORY.end=o.end; saveStory(); return showStoryEnd(o.end); }
+  saveStory(); showStory();
+}
+function showStory(note){
+  if(!STORY) return showStoryCreate();
+  const ch=storyCh(); if(!ch) return showStoryEnd('lose');
+  const stage=STORY.stage||'scene', after=stage==='after'?(STORY.lastWin?ch.afterW||ch.after:ch.afterL||ch.after):null;
+  const lines=after||ch.lines, ck='c'+STORY.chap, picked=STORY.flags[ck];
+  const last=STORY.chap===SCH.length-1;
+  let h='<div class="card narrow"><h3>Story · '+esc(STORY.name)+' · '+storyLine()+' · Chapter '+(STORY.chap+1)+' of '+SCH.length+'</h3><h2>'+esc(ch.t)+'</h2>'+
+    (ch.where?'<p class="dim">'+esc(ch.where)+'</p>':'')+
+    (note?'<div class="quote"><p>'+esc(note)+'</p></div>':'')+
+    '<div class="quote">'+lines.map(l=>'<p>'+(l[0]?'<b>'+esc(l[0])+':</b> ':'')+esc(l[1])+'</p>').join('')+'</div>';
+  if(stage==='scene'&&ch.choice){
+    if(picked==null) h+='<h3>'+esc(ch.choice.q)+'</h3><div class="row">'+ch.choice.opts.map((o,i)=>'<button class="btn'+(i?' ghost':'')+'" data-pick="'+i+'" type="button">'+esc(o.t)+'</button>').join('')+'</div>';
+    else h+='<p class="dim">You chose: '+esc(ch.choice.opts[picked].t)+'</p>';
+  }
+  const ready=!(ch.choice&&picked==null);
+  if(stage==='after') h+='<div class="row"><button class="btn" id="snext" type="button">'+((STORY.chap===SCH.length-1)?'The end':'Next chapter')+'</button></div>';
+  else if(ch.fight) h+='<div class="row"><button class="btn" id="sgo" type="button"'+(ready?'':' disabled')+'>To the fight</button><button class="btn ghost" id="smenu" type="button">Main menu</button></div>';
+  else h+='<div class="row"><button class="btn" id="snext" type="button"'+(ready?'':' disabled')+'>Next chapter</button><button class="btn ghost" id="smenu" type="button">Main menu</button></div>';
+  h+='</div>';
+  ov.innerHTML=h; hideHUD(); ov.hidden=false; game.state='menu';
+  for(const b of ov.querySelectorAll('[data-pick]')) b.onclick=()=>{ audioInit(); storyPick(+b.dataset.pick); };
+  if($('sgo')) $('sgo').onclick=()=>{ if(!ready) return; STORY.stage='scene'; saveStory(); storyFight(); };
+  if($('snext')) $('snext').onclick=()=>{ audioInit();
+    if(STORY.stage==='after'&&STORY.chap===SCH.length-1) return showStoryEnd(STORY.final||'lose');
+    STORY.chap++; STORY.stage='scene'; saveStory(); showStory(); };
+  if($('smenu')) $('smenu').onclick=()=>{ audioInit(); toMenu(); };
+}
+function storyNew(){
+  const c=SCO;
+  STORY={v:1,name:(c.name.trim()||'The Prospect').slice(0,22),nick:c.nick.trim().slice(0,18),style:c.style,skin:c.skin,hair:c.hair,beard:c.beard,bald:c.bald,tr:c.tr,diff:c.diff,
+    chap:0,stage:'scene',flags:{},w:0,l:0,fights:0,fans:0,cash:0,wear:0,hist:[],final:null};
+  saveStory(); showStory();
+}
+function showStoryCreate(){
+  const c=SCO;
+  const sw=(set,key,cur)=>Object.keys(set).map(k=>'<button type="button" class="sw'+(k===cur?' on':'')+'" data-k="'+key+'" data-v="'+k+'" style="background:'+toHex(set[k])+'" aria-label="'+k+'"></button>').join('');
+  const trs=TRUNKS.map((col,i)=>'<button type="button" class="sw'+(i===c.tr?' on':'')+'" data-k="tr" data-v="'+i+'" style="background:'+col+'" aria-label="shorts '+(i+1)+'"></button>').join('');
+  const stys=CSTYLES.map(s=>'<button type="button" class="tab'+(s===c.style?' on':'')+'" data-st="'+s+'">'+STYLES[s].name+'</button>').join('');
+  ov.innerHTML='<div class="card"><div class="col"><h3>Story mode</h3><h2>Build your fighter</h2>'+
+    '<label class="fld"><span>Name</span><input id="sname" maxlength="22" placeholder="Your fighter name" value="'+esc(c.name)+'"></label>'+
+    '<label class="fld"><span>Nickname</span><input id="snick" maxlength="18" placeholder="Optional" value="'+esc(c.nick)+'"></label>'+
+    '<p class="dim">Heavyweight. Twelve chapters, ten fights, one career from the first bout to the title. A separate save: this does not touch your career or your gym.</p>'+
+    '<h3>Difficulty</h3><div class="tabs">'+SDIFFS.map(k=>'<button type="button" class="tab'+(k===c.diff?' on':'')+'" data-df="'+k+'">'+DIFF[k].name+'</button>').join('')+'</div>'+
+    '<p class="dim">'+({easy:'The computer is slow and soft. Restart any fight from the pause menu.',normal:'A fair fight. Restart any fight from the pause menu.',hard:'He throws more, reads you better and hits harder. Restart any fight from the pause menu.',legendary:'No restarts. No second chances. One story, one ending.'})[c.diff]+'</p></div>'+
+    '<div class="col"><h3>Style</h3><div class="tabs">'+stys+'</div><h3>Skin</h3><div class="sws">'+sw(SKINS,'skin',c.skin)+'</div><h3>Hair</h3><div class="sws">'+sw(HAIRS,'hair',c.hair)+'</div>'+
+    '<div class="row"><button type="button" class="tab'+(c.beard?' on':'')+'" id="sbeard">Beard</button><button type="button" class="tab'+(c.bald?' on':'')+'" id="sbald">Shaved head</button></div><h3>Shorts</h3><div class="sws">'+trs+'</div>'+
+    '<div class="row"><button class="btn" id="sgo2" type="button">Start the story</button><button class="btn ghost" id="sback" type="button">Back</button></div></div></div>';
+  hideHUD(); ov.hidden=false; game.state='menu';
+  const keep=()=>{ c.name=$('sname').value; c.nick=$('snick').value; };
+  for(const b of ov.querySelectorAll('.tab[data-st]')) b.onclick=()=>{ keep(); c.style=b.dataset.st; showStoryCreate(); };
+  for(const b of ov.querySelectorAll('.tab[data-df]')) b.onclick=()=>{ keep(); c.diff=b.dataset.df; showStoryCreate(); };
+  for(const b of ov.querySelectorAll('.sw')) b.onclick=()=>{ keep(); const k=b.dataset.k; c[k]=k==='tr'?+b.dataset.v:b.dataset.v; showStoryCreate(); };
+  $('sbeard').onclick=()=>{ keep(); c.beard=!c.beard; showStoryCreate(); };
+  $('sbald').onclick=()=>{ keep(); c.bald=!c.bald; showStoryCreate(); };
+  $('sback').onclick=()=>{ keep(); showMenu(); };
+  $('sgo2').onclick=()=>{ keep(); audioInit(); storyNew(); };
+}
+function showStoryEnd(kind){
+  const c=STORY||{}, w=c.w||0, l=c.l||0;
+  const body=kind==='win'?['AND NEW','You are the heavyweight champion of Ringcraft FC. Clavicular hugs you with one arm, because the other shoulder is bad. Nora is on the apron with the scarf. Bendor puts the belt over your shoulder himself. Nine years. Ten fights. One night.']
+    :kind==='walk'?['You stopped','Clavicular keeps the gym open two more years, then the roof wins. He dies at 68 in a flat above a laundrette, and a neighbour finds him.','Nora takes her college place, then a job far away. She rings on your birthday. The calls get shorter every year.','You work doors, then a warehouse. The blue notebook stays in a drawer with one page left.','Bendor defends three more times and retires unbeaten. At the hall of fame dinner he thanks the men who made him, and your name is not one of them, because he never learned it.','You were not broken. You stopped. And the sport never knew you were there.']
+    :['Not every story ends with the belt','The judges read it out and it is not close. Bendor asks for the microphone: he is the toughest man I have fought.','You go back to the corner. Clavicular is there, and he says the only thing left to say.','Nine years. Ten fights. One night. You were still standing at the end of it, and that was the whole point.'];
+  if(STORY&&!STORY.saved){ retireToHOF({name:c.name||'The Prospect',nick:c.nick||'',div:'hw',w,l,ko:0,sub:0,cash:c.cash||0,fans:c.fans||0,rfc:{belts:kind==='win'?1:0,defenses:0}}); STORY.saved=1; saveStory(); }
+  ov.innerHTML='<div class="card narrow"><h3>Story · '+w+'-'+l+'</h3><h2>'+esc(body[0])+'</h2>'+body.slice(1).map(t=>'<p>'+esc(t)+'</p>').join('')+
+    '<div class="row"><button class="btn" id="econt" type="button">Main menu</button>'+(kind!=='walk'?'<button class="btn ghost" id="eagain" type="button">Play the story again</button>':'')+'</div></div>';
+  hideHUD(); ov.hidden=false; game.state='menu';
+  $('econt').onclick=()=>{ audioInit(); toMenu(); };
+  if($('eagain')) $('eagain').onclick=()=>{ audioInit(); STORY=null; try{ localStorage.removeItem(STORY_KEY); }catch(e){} showStoryCreate(); };
+}
+
 /* ---------- online: play a friend by room code ----------
    The two games connect straight to each other (WebRTC, via PeerJS; its free public server only introduces them).
    The HOST's game runs the fight: it reads the guest's buttons, steps the simulation and streams the result ~30 times a
@@ -4746,7 +4940,9 @@ function makeFighters(){
   applyTraits(P,m.p.traits); applyTraits(E,m.e.traits);
   if(m.p.gx) for(const k in m.p.gx) P.stats[k]=(P.stats[k]||1)*m.p.gx[k];          // career training: wrestling and jiu-jitsu
   applyLook('P',m.p.look,'#22314f'); applyLook('E',m.e.look,'#4a1a1c');   // dark MMA gloves with a hint of corner colour
-  if(m.mode!=='vs'){ E.stats.power*=DIFF[diff].power; E.stats.chin*=DIFF[diff].chin; }      // difficulty only changes the computer
+  const DK=m.diffK||diff;
+  if(m.mode!=='vs'){ E.stats.power*=DIFF[DK].power; E.stats.chin*=DIFF[DK].chin; }      // difficulty only changes the computer
+  if(m.boss){ E.stats.power=3.2; E.stats.chin=4; E.stats.speed=1.34; E.stats.cardio=2; E.stats.reach=1.1; }   // chapter 6: Bendor is untouchable
   for(const f of [P,E]){ f.pose=basePose(f,0); computeLimbs(f); }
 }
 function beginRound(){
@@ -4766,9 +4962,10 @@ function beginRound(){
     if(mp.wear){ for(const k in P.hp){ const z=P.hp[k]; z.perm=Math.max(38,z.perm-mp.wear); z.cur=z.perm; } P.health=P.hp.head.cur; }
   }
   const em=(game.match||defaultMatch()).e, st=STYLES[em.style]||STYLES.counter, sk=em.skill||.7, rr=game.round-1;
-  const D=DIFF[diff];
+  const D=DIFF[(game.match&&game.match.diffK)||diff];
   Object.assign(AI,{st,styleKey:em.style||'counter',sig:em.sig||(em.id?sigFor(em.id,em.style||'counter'):null),sigT:-9,combo:[],dodgeT:0,dodgeDelay:0,moveT:0,mF:0,mS:0,sided:false,hitRoll:false,pace:D.pace,skill:clamp(sk+.06+.04*rr+D.skill,.15,.98),react:clamp((st.react*(.8+.45*sk)+.04*rr)*D.react,.1,.97),aggr:(st.aggr*(.8+.3*sk)+.04*rr)*D.aggr});
   if(game.match&&game.match.camp==='study'){ AI.react*=.85; AI.skill*=.95; }
+  if(game.match&&game.match.boss){ AI.pace=.3; AI.aggr=1.9; AI.skill=.92; }   // chapter 6: he walks you down and does not stop
   if(game.round===1) COM.flags={}; comm.round(game.round,game.round===game.rounds&&game.rounds>1); game.seg={t:0,n:0}; game.popups.length=0; game.parts.length=0; sfx.bell(1); ctl.hidden=false; pauseBtn.hidden=false; viewBtn.hidden=false; muteBtn.hidden=false;
 }
 function newFight(){
@@ -4786,8 +4983,11 @@ function pauseGame(){
   if(game.paused||(game.state!=='intro'&&game.state!=='fight')) return;
   document.body.classList.add('paused');
   comm.shut(); game.paused=true; ctl.hidden=true; pauseBtn.hidden=true; viewBtn.hidden=true; muteBtn.hidden=true;
-  ov.innerHTML='<div class="card narrow"><h3>Paused</h3><h2>Take a breath</h2>'+
-    '<div class="row"><button class="btn" id="resume" type="button">Resume</button><button class="btn ghost" id="pstats" type="button">Fight stats</button><button class="btn ghost" id="pctl" type="button">Controls</button><button class="btn ghost" id="pgrp" type="button">Grappling help</button><button class="btn ghost" id="quit" type="button">Main menu</button></div></div>';
+      ov.innerHTML='<div class="card narrow"><h3>Paused</h3><h2>Take a breath</h2>'+
+    '<div class="row"><button class="btn" id="resume" type="button">Resume</button><button class="btn ghost" id="pstats" type="button">Fight stats</button><button class="btn ghost" id="pctl" type="button">Controls</button><button class="btn ghost" id="pgrp" type="button">Grappling help</button>'+
+    (game.match&&game.match.mode==='story'&&storyDiff()!=='legendary'?'<button class="btn ghost" id="prestart" type="button">Restart fight</button>':'')+
+    '<button class="btn ghost" id="quit" type="button">Main menu</button></div></div>';
+    if($('prestart')) $('prestart').onclick=()=>{ audioInit(); resumeGame(); ov.hidden=true; newFight(); };
   ov.hidden=false;
   $('pstats').onclick=()=>showFightStats(()=>{ game.paused=false; pauseGame(); });
   $('resume').onclick=resumeGame; $('pctl').onclick=()=>showPadControls(true); $('pgrp').onclick=()=>showGrappleGuide(()=>{ game.paused=false; pauseGame(); }); $('quit').onclick=()=>{ audioInit(); toMenu(); };
@@ -4895,27 +5095,27 @@ function showFightStats(back){
   ov.hidden=false; $('fsback').onclick=()=>back();
 }
 function showEnd(headline,sub,win){
-  const r=rec(), t=totals(), car2=game.match&&game.match.mode==='career2', car=(game.match&&game.match.mode==='career'&&career)||car2, gm=game.match&&game.match.mode==='gym', vsm=game.match&&game.match.mode==='vs';
+  const r=rec(), t=totals(), car2=game.match&&game.match.mode==='career2', car=(game.match&&game.match.mode==='career'&&career)||car2, gm=game.match&&game.match.mode==='gym', vsm=game.match&&game.match.mode==='vs', stor=!!(game.match&&game.match.mode==='story'&&STORY);
   const rows=game.dec?game.dec.J.map(j=>'<tr><td>'+j.name+'</td><td>'+j.p+'</td><td>'+j.e+'</td></tr>').join(''):game.cards.map((k,i)=>'<tr><td>Round '+(i+1)+'</td><td>'+k.p+'</td><td>'+k.e+'</td></tr>').join('');
   ov.innerHTML='<div class="card narrow"><h3>'+sub+'</h3><h2 style="color:'+(win===true?'var(--gold)':win===false?'var(--red)':'var(--chalk)')+'">'+headline+'</h2>'+
     (game.cards.length?'<table><tr><th>'+(game.dec?'Judge':'Scorecard')+'</th><th>'+cap1(P.name)+'</th><th>'+cap1(E.name)+'</th></tr>'+rows+(game.dec?'':'<tr class="tot"><td>Total</td><td>'+t.p+'</td><td>'+t.e+'</td></tr>')+'</table>':'')+
     (game.note?'<div class="quote"><p>'+esc(game.note)+'</p></div>':'')+
-    (gm?'':vsm?'<p class="dim">Local versus · '+esc(cap1(P.name))+' (P1) vs '+esc(cap1(E.name))+' (P2)</p>':car2?'<p class="dim">Career '+CAR.w+'-'+CAR.l+(CAR.pts?' · '+CAR.pts+' training point'+(CAR.pts>1?'s':'')+' to spend':'')+'</p>':car?'<p class="dim">Career '+career.w+'-'+career.l+(career.pts?' · '+career.pts+' training point'+(career.pts>1?'s':'')+' to spend':'')+'</p>':'<p class="dim">Quick fight record '+r.w+'-'+r.l+' · '+r.ko+' KO</p>')+
-    '<div class="row">'+(gm?'<button class="btn" id="cont" type="button">Back to fight night</button>':car?'<button class="btn" id="cont" type="button">Continue career</button>':'<button class="btn" id="again" type="button">Rematch</button><button class="btn ghost" id="other" type="button">New opponent</button>')+'<button class="btn ghost" id="estats" type="button">Fight stats</button><button class="btn ghost" id="menu" type="button">Main menu</button></div></div>';
+    (gm?'':stor?'<p class="dim">Story · '+storyLine()+' · chapter '+(STORY.chap+1)+' of '+SCH.length+'</p>':vsm?'<p class="dim">Local versus · '+esc(cap1(P.name))+' (P1) vs '+esc(cap1(E.name))+' (P2)</p>':car2?'<p class="dim">Career '+CAR.w+'-'+CAR.l+(CAR.pts?' · '+CAR.pts+' training point'+(CAR.pts>1?'s':'')+' to spend':'')+'</p>':car?'<p class="dim">Career '+career.w+'-'+career.l+(career.pts?' · '+career.pts+' training point'+(career.pts>1?'s':'')+' to spend':'')+'</p>':'<p class="dim">Quick fight record '+r.w+'-'+r.l+' · '+r.ko+' KO</p>')+
+    '<div class="row">'+(gm?'<button class="btn" id="cont" type="button">Back to fight night</button>':(car||stor)?'<button class="btn" id="cont" type="button">'+(stor?'Continue the story':'Continue career')+'</button>':'<button class="btn" id="again" type="button">Rematch</button><button class="btn ghost" id="other" type="button">New opponent</button>')+'<button class="btn ghost" id="estats" type="button">Fight stats</button><button class="btn ghost" id="menu" type="button">Main menu</button></div></div>';
   hideHUD();
   { const args=[headline,sub,win]; $('estats').onclick=()=>showFightStats(()=>showEnd(...args)); }
   if(gm) $('cont').onclick=()=>{ audioInit(); showNight(); };
-  else if(car) $('cont').onclick=()=>{ audioInit(); if(car2) showCareer(game.note); else showHub(); };
+  else if(car||stor) $('cont').onclick=()=>{ audioInit(); if(stor) showStory(game.note); else if(car2) showCareer(game.note); else showHub(); };
   else { $('again').onclick=()=>{ audioInit(); newFight(); }; $('other').onclick=()=>{ audioInit(); QF.p=null; showQuick(); }; }
   $('menu').onclick=()=>{ audioInit(); toMenu(); };
 }
 const cap1=s=>s.charAt(0)+s.slice(1).toLowerCase();
 function finishKO(){
-  const loser=P.final?P:E, youWin=loser===E, r=rec(), q=!(game.match&&(game.match.mode==='career'||game.match.mode==='career2')), vs=game.match&&game.match.mode==='vs';
+  const loser=P.final?P:E, youWin=loser===E, r=rec(), q=!(game.match&&(game.match.mode==='career'||game.match.mode==='career2'||game.match.mode==='story')), vs=game.match&&game.match.mode==='vs';
   if(q&&!vs&&game.match&&game.match.mode!=='gym'){ if(youWin){ r.w++; r.ko++; } else r.l++; saveRec(r); }
   game.state='over'; game.slow=1;
   const how=loser.subm?'Submission':loser.tko?'TKO':'KO';
-  game.note=game.match&&game.match.mode==='career2'?carResult(youWin,how,game.round):game.match&&game.match.mode==='career'?careerResult(youWin,how):game.match&&game.match.mode==='gym'?gymFightDone(youWin,how,game.round):'';
+  game.note=game.match&&game.match.mode==='career2'?carResult(youWin,how,game.round):game.match&&game.match.mode==='career'?careerResult(youWin,how):game.match&&game.match.mode==='gym'?gymFightDone(youWin,how,game.round):game.match&&game.match.mode==='story'?storyResult(youWin,how,game.round):'';
   if(vs){ const w=youWin?P:E; showEnd((youWin?'Player 1':'Player 2')+' wins by '+how+(loser.subm?' ('+loser.subm.toLowerCase()+')':''),cap1(w.name)+' · Round '+game.round+' · '+tmStr(ROUND_T-game.time),youWin); return; }
   showEnd((youWin?'You win by '+how:cap1(E.name)+' wins by '+how)+(loser.subm?' ('+loser.subm.toLowerCase()+')':''),'Round '+game.round+' · '+tmStr(ROUND_T-game.time),youWin);
 }
@@ -4939,12 +5139,12 @@ function beginDecision(){
   game.dec={J,win,how}; game.decT=0; startRes('dec'); game.state='decisionScene'; game.slow=1;
 }
 function decision(){
-  const D=game.dec, r=rec(), win=D.win, vs=game.match&&game.match.mode==='vs', q=!(game.match&&(game.match.mode==='career'||game.match.mode==='career2'))&&!vs;
+  const D=game.dec, r=rec(), win=D.win, vs=game.match&&game.match.mode==='vs', q=!(game.match&&(game.match.mode==='career'||game.match.mode==='career2'||game.match.mode==='story'))&&!vs;
   let head='The fight is a draw';
   if(win===true) head=(vs?'Player 1 wins by ':'You win by ')+D.how; else if(win===false) head=(vs?'Player 2':cap1(E.name))+' wins by '+D.how;
   if(q){ if(win===true) r.w++; else if(win===false) r.l++; saveRec(r); }
   game.state='over';
-  game.note=game.match&&game.match.mode==='career2'?carResult(win===true,'decision',game.rounds):game.match&&game.match.mode==='career'?careerResult(win===true,'decision'):game.match&&game.match.mode==='gym'?gymFightDone(win===true,'decision',game.rounds):'';
+  game.note=game.match&&game.match.mode==='career2'?carResult(win===true,'decision',game.rounds):game.match&&game.match.mode==='career'?careerResult(win===true,'decision'):game.match&&game.match.mode==='gym'?gymFightDone(win===true,'decision',game.rounds):game.match&&game.match.mode==='story'?storyResult(win===true,'decision',game.rounds):'';
   showEnd(head,cap1(D.how.split(' ')[0])+' · '+D.J.map(j=>Math.max(j.p,j.e)+'–'+Math.min(j.p,j.e)).join(', '),win);
 }
 function showMenu(){
@@ -4953,13 +5153,14 @@ function showMenu(){
   makeFighters();
   ov.innerHTML='<div class="card menu narrow"><div class="logo">RING<em>CRAFT</em></div><p class="tag">RETRO MMA · RUN A FIGHT GYM</p>'+
     (gym?'<p class="dim center">'+esc(gym.name)+' · Season '+gym.season+' · '+money(gym.money)+'</p>':'')+
-    (tutDone()?'':'<p class="center"><b>New here?</b> The tutorial teaches the controls in about two minutes.</p>')+'<div class="mbtns">'+(tutDone()?'':'<button class="btn" id="mtut" type="button">Tutorial</button>')+'<button class="btn'+(tutDone()?'':' ghost')+'" id="mcar" type="button">'+(CAR?'Continue career':'Career')+'</button><button class="btn ghost" id="mgym" type="button">'+(gym?'Continue gym':'Gym mode')+'</button>'+
+    (tutDone()?'':'<p class="center"><b>New here?</b> The tutorial teaches the controls in about two minutes.</p>')+'<div class="mbtns">'+(tutDone()?'':'<button class="btn" id="mtut" type="button">Tutorial</button>')+'<button class="btn'+(tutDone()?'':' ghost')+'" id="mcar" type="button">'+(CAR?'Continue career':'Career')+'</button><button class="btn ghost" id="mstory" type="button">'+(STORY?'Continue story':'Story mode')+'</button><button class="btn ghost" id="mgym" type="button">'+(gym?'Continue gym':'Gym mode')+'</button>'+
     '<button class="btn ghost" id="mquick" type="button">Quick fight</button>'+(HOF.length?'<button class="btn ghost" id="mhof" type="button">Hall of fame</button>':'')+'<button class="btn ghost" id="mvs" type="button">Versus (2 players)</button><button class="btn ghost" id="mnet" type="button">Online (play a friend)</button>'+
     '<button class="btn ghost" id="mhow" type="button">Controls</button>'+(tutDone()?'<button class="btn ghost" id="mtut" type="button">Tutorial</button>':'')+
     '<button class="btn ghost" id="mset" type="button">Settings</button><button class="btn ghost" id="mcred" type="button">Credits</button>'+
     (gym?'<button class="btn ghost" id="mnewg" type="button">New gym</button>':'')+'</div><p class="ver">'+VER+'</p></div>';
   hideHUD();
   $('mgym').onclick=()=>{ audioInit(); showGym(); };
+  $('mstory').onclick=()=>{ audioInit(); showStory(); };
   $('mcar').onclick=()=>{ audioInit(); showCareer(); };
   $('mquick').onclick=()=>{ audioInit(); QF.p=null; showQuick(); };
   if($('mhof')) $('mhof').onclick=()=>{ audioInit(); showHOF(); };
@@ -5155,7 +5356,7 @@ function frame(now){
 applySize(); makeFighters(); showMenu();
 if(!gl){ ov.innerHTML='<div class="card narrow"><h2>No 3D graphics</h2><p>This browser did not provide WebGL, so the fight cannot be drawn. Try Chrome or Safari.</p></div>'; }
 else requestAnimationFrame(frame);
-if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,comm,say};
+if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get STORY(){return STORY;},showStory,storyResult,storyMatch,storyPick,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,comm,say};
 
 /* ---------- grappling help: shown once the first time each thing happens, and any time from the pause menu ---------- */
 let TIPS={}; try{ TIPS=JSON.parse(localStorage.getItem('ringcraft.tips')||'{}')||{}; }catch(e){}
