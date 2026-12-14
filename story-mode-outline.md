@@ -182,3 +182,4 @@ Each chapter now opens as a short scene, not a card of text.
 - A scene plays one time only. The story save remembers it.
 
 Still text only: the after-fight card, the two endings, the walk-away text.
+- The people in the scenes have voice: a small synthesized talk sound, one blip per syllable, pitched per speaker.

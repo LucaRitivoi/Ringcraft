@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.07 · 14 Dec 2026';
+const VER='v1.08 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1415,7 +1415,7 @@ function stepFighter(f,dt,t){
     f.walk+=Math.hypot(f.vx,f.vz)/SC*dt*.06;
     const act=Math.abs(f.moveF)+Math.abs(f.moveS);
     // recovery: an empty bar comes back in about 6 seconds standing still, about 8 moving around, slower behind a held guard
-    let regen=(f.state==='idle'&&f.recover<=0&&act<.3&&f.duckIn<.5&&!f.blockIn)?10:f.blockIn?6:act>.3?9:8;
+    let regen=(f.state==='idle'&&f.recover<=0&&act<.3&&f.duckIn<.5&&!f.blockIn)?16:f.blockIn?10:act>.3?14:13;
     const sinceT=game.t-(f.lastThrowT||-9); regen*=sinceT<.7?0:sinceT<1.3?(sinceT-.7)/.6:1;      // no recovery while you keep throwing
     const cd=f.stats.cardio||1; regen*=Math.sqrt(cd)*(.5+.5*f.hp.body.cur/100);
     if(f.cl) regen*=.35;                                                          // nobody gets their wind back in a tie-up      // a battered body refills stamina slower
@@ -4595,6 +4595,20 @@ function scBack(id,T){
   }
   const vg=g.createRadialGradient(w/2,h*.5,h*.2,w/2,h*.5,w*.75); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.6)'); g.fillStyle=vg; g.fillRect(0,0,w,h);
 }
+/* the people in the scenes talk: one small synthesized blip per syllable, pitched per speaker */
+const SCP={clav:92,black:124,ward:96,ruth:170,nora:188,bendor:74,you:112};
+function scPitch(who){ if(!who) return 0; const u=who.toUpperCase(); for(const k in SCP) if(u.indexOf(k.toUpperCase())>=0) return SCP[k]; return SCP.you; }
+function scVox(f,dur,g){
+  if(!AC) return; const n=AC.currentTime;
+  const o=AC.createOscillator(); o.type='sawtooth';
+  o.frequency.setValueAtTime(f*1.07,n); o.frequency.exponentialRampToValueAtTime(f*.93,n+dur);
+  const f1=AC.createBiquadFilter(); f1.type='bandpass'; f1.frequency.value=f*6.5; f1.Q.value=5;
+  const f2=AC.createBiquadFilter(); f2.type='bandpass'; f2.frequency.value=f*12; f2.Q.value=7;
+  const a=AC.createGain(); a.gain.setValueAtTime(.0001,n);
+  a.gain.exponentialRampToValueAtTime(g,n+.014); a.gain.exponentialRampToValueAtTime(.0001,n+dur);
+  o.connect(f1); o.connect(f2); f1.connect(a); f2.connect(a); a.connect(sfxG||master);
+  o.start(n); o.stop(n+dur+.03);
+}
 /* the cast of the cutscenes, drawn with the game's own person rig */
 const SCLOOK={
   clav:{skin:[206,160,128],hair:[150,148,142],beard:true,trunks:[20,20,26],glove:[206,160,128],shirt:[40,46,60],pants:[24,26,34],shoe:[12,12,16]},
@@ -4627,6 +4641,11 @@ function drawStoryScene(raw){
   g.fillStyle='rgba(0,0,0,.9)'; g.fillRect(0,0,PW,7); g.fillRect(0,PH-7,PW,7);
   ptxt(SN.title.toUpperCase()+' · '+(SN.where||'').toUpperCase(),PW-8,13,5,'#8fa3c8','right',.8);
   const txt=line[1], rev=Math.min(txt.length,Math.floor(T*52)), shown=txt.slice(0,rev), est=scEst(line), n=portrait?24:42, wrap=capWrap(shown,n);
+  /* the voice follows the typing, one blip every few letters */
+  if(SN.vLine!==SN.i){ SN.vLine=SN.i; SN.vAt=0; SN.vc=0; }
+  if(rev>SN.vc&&rev-SN.vc<4){ const p=scPitch(line[0]);
+    if(p&&AC&&!muted&&game.t-(SN.vAt||0)>.075){ SN.vAt=game.t; scVox(p*(.93+Math.random()*.14),.075,.055); } }
+  SN.vc=rev;
   const bh=wrap.length*9+22, by=PH-7-bh;
   g.fillStyle='rgba(6,9,30,.9)'; g.fillRect(6,by,PW-12,bh); g.fillStyle='#ffc23d'; g.fillRect(6,by,3,bh);
   if(line[0]) ptxt(line[0],14,by+9,5,'#ffc23d','left');
