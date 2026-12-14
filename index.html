@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.02 · 11 Dec 2026';
+const VER='v1.03 · 14 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -396,7 +396,7 @@ function mkFighter(o){
     hd:{u:0,v:0,y:0,vu:0,vv:0,vy:0},slip:{dir:0,t:9,dur:.34},dodgeCd:0,fdx:-1,fdz:0,fkx:0,fkz:1,lowIn:0,lowBlk:0,hop:0,cl:null,clRole:null,clK:0,clT:0,clEsc:0,shoot:null,shK:0,sprT:0,td:false,esc:0,tdT:0,cele:0,sad:0,guard:100,guardBrk:0,gHitT:9,spin:0,hp:{head:{cur:100,perm:100,t:9},body:{cur:100,perm:100,t:9},leg:{cur:100,perm:100,t:9}},gnp:0,gnpOn:false,gpDmg:0,tko:false,
     state:'idle',strike:null,recover:0,stun:0,buffer:null,blockT:0,hitT:0,cWin:0,chain:0,chainT:0,lastKey:'',chainN:0,clk:0,lastImp:-9,blockIn:0,blk:0,blkAge:9,flash:0,gv:1,walk:0,fall:0,downT:0,getup:8,getting:false,standT:0,kd:0,rkd:0,final:false,ph:Math.random()*6,
     cc:0,ccT:0,score:0,rscore:0,landed:0,thrown:0,rlanded:0,rthrown:0,rtaken:0,counters:0,pose:null,limbs:null,opp:null,
-    stats:{power:1,speed:1,chin:1,reach:1,cardio:1},bulk:1,
+    stats:{power:1,speed:1,chin:1,reach:1,cardio:1},bulk:1,foot:1,
     fs:{thr:0,lnd:0,sigA:0,sigL:0,hA:0,hL:0,bA:0,bL:0,lA:0,lL:0,kd:0,wob:0,legEv:0,bodyEv:0,tdA:0,td:0,subA:0,sub:0,ctrl:0}},o);       // fight stats for the whole fight
 }
 
@@ -1011,7 +1011,11 @@ function aimTarget(f,d){
   const z=zonePt(f.opp,d.zone), org=originOf(f,d);
   /* the glove ends on the surface of the target, not 18 cm short of it, so the arm has to straighten to get there.
      Close in, the target is nearer than the arm and the elbow stays bent, the way a short punch should. */
-  const dx=z.x-org.x, dy=z.y-(d.aimDy||0)*SC-org.y, dz=z.z-org.z, l=Math.hypot(dx,dy,dz)||1e-4, R=RCH(f,d)*.99, L=Math.min(Math.max(l-.06,.14),R);
+  let dx=z.x-org.x, dy=z.y-(d.aimDy||0)*SC-org.y, dz=z.z-org.z;
+  /* rocked: the target will not sit still. The aim wanders off the man, so a hurt fighter throws at where he used to be. */
+  const wj=(f.wob||0)*.15*(1+(f.stamina<40?.4:0));
+  if(wj>.002){ const ph=f.ph||0, t=game.t; dx+=Math.sin(t*12.7+ph)*wj; dz+=Math.cos(t*10.3+ph)*wj; dy+=Math.sin(t*7.9+ph)*wj*.7; }
+  const l=Math.hypot(dx,dy,dz)||1e-4, R=RCH(f,d)*.99, L=Math.min(Math.max(l-.06,.14),R);
   return {x:org.x+dx/l*L,y:org.y+dy/l*L,z:org.z+dz/l*L};
 }
 function inRange(f,key){
@@ -1058,7 +1062,7 @@ function startStrike(f,key){
   if(isGnp(key)?(!od||(f.gnp<.6&&!f.gpos)):f.opp.state==='down') return false;
   if(gapLeft(f,key)>0) return false;
   if(isGnp(key)){ const gp=gnpRule(f,key); if(!gp) return false; if(game.t-(f.gnpT||-9)<gp.cd) return false; f.gnpT=game.t; }
-  const d=S[key], gas=1-f.stamina/100, tm=(1/f.stats.speed)*(1+gas*.55+Math.max(0,gas-.7)*1.4)*(1+(100-f.hp.leg.cur)/220);    // tired = slow, and gassed (under 30) = very slow
+  const d=S[key], gas=1-f.stamina/100, wob=clamp(f.wob||0,0,1), tm=(1/f.stats.speed)*(1+gas*.55+Math.max(0,gas-.7)*1.4)*(1+(100-f.hp.leg.cur)/220)*(1+wob*1.25);    // tired = slow, gassed (under 30) = very slow, and a rocked man fights his own legs: the shot loads late and comes out sloppy
   const src=(f.limbs&&f.limbs[d.limb])||f.pose.rest[d.limb];
   f.strike={def:d,key,id:++strikeId,t:0,phase:'wind',hit:false,tm,from:{x:src.x,y:src.y,z:src.z},aim:null,locked:false,spd:0,prev:null,dw:d.wind*tm,de:d.ext*(.85+.15*tm)};
   f.strike.aim=aimTarget(f,d);
@@ -1109,7 +1113,7 @@ function updateStrike(f,dt){
   else if(t<dw+de+dh+dr){ s.phase='ret'; }
   else {
     f.strike=null; f.state='idle';
-    f.recover=Math.max(f.recover,d.rec+(s.hit?0:d.pen));
+    f.recover=Math.max(f.recover,d.rec*(1+.9*clamp(f.wob||0,0,1))+(s.hit?0:d.pen));     // rocked: the hands come back slow, so he cannot fire again straight away
     if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<o.slip.dur+.15), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.9:2.3, C=s.cost||d.st*2.5; tire(f,C*(mul-.45),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
       if(ev&&o.state==='idle'&&!o.gpos){ o.cWin=Math.max(o.cWin||0,.55); if(d.pw>.75&&Math.random()<.55) popup({x:o.pose.head.x,y:o.pose.head.y+.5,z:o.pose.head.z},dk?'DUCKED':'SLIPPED','#7fe3a8'); }   // a clean evade is your moment to answer
       if(!isGnp(s.key)&&o.state!=='down'&&hdist(f,o)<1.6) comm.miss(f,o,s.key,sl?'slip':dk?'duck':null); }
@@ -1133,7 +1137,9 @@ function resolveHit(a,o,s,pos,z){
   const q=clamp(1.1-Math.abs(l/R-.8)*1.6,.45,1);
   const spd=clamp(s.spd/(isFoot(d)?4.9:4.2),.55,1.25), sf=(.42+.58*a.stamina/100)*(a.stamina<15?.65+.35*a.stamina/15:1);      // gassed shots are arm punches
   const fenceK=a.cl==='att'&&ringRoom(o.x,o.z)<.6&&/^knee/.test(s.key)?1.08:1;        // a man pinned on the fence eats harder knees
-  const pw=d.pw*q*spd*sf*a.stats.power*(a.cl==='att'?(/^knee|elbow/.test(s.key)?1.22:1.1):1)*fenceK;
+  /* rocked: almost no power. The legs stop driving and the hips stop turning, so the shot is an arm slap, not a punch. */
+  const slop=1-.8*clamp(a.wob||0,0,1)*(1+(a.stamina<35?.15:0));
+  const pw=d.pw*q*spd*sf*a.stats.power*(a.cl==='att'?(/^knee|elbow/.test(s.key)?1.22:1.1):1)*fenceK*Math.max(.08,slop);
   let dmg=pw*9;
   const exposed=(o.state==='strike'&&(o.strike.phase==='wind'||o.strike.phase==='ext'))||o.recover>.12||o.state==='shoot';
   if(exposed){ dmg*=1.3; a.counters++; }
@@ -1368,7 +1374,7 @@ function stepFighter(f,dt,t){
     const ext=1.85*Math.sin(Math.min(f.fall*1.5,1.5)), hx=f.x+f.fdx*ext, hz=f.z+f.fdz*ext;
     for(let k=0;k<8;k++){ const a=k*Math.PI/4, nx=Math.cos(a), nz=Math.sin(a), over=hx*nx+hz*nz-(CAGE_A-.3); if(over>0){ const m=Math.min(over,dt*3); f.x-=nx*m; f.z-=nz*m; } }
   }else{
-    let sp=1.72*Math.sqrt(f.stats.speed)*(.6+.4*f.stamina/100)*(1-clamp((100-f.hp.leg.cur)/170,0,.45));
+    let sp=2.08*(f.foot||1)*(.6+.4*f.stamina/100)*(1-clamp((100-f.hp.leg.cur)/170,0,.45))*(1-.3*clamp(f.wob||0,0,1));    // footwork is his own (f.foot); a rocked man drags his feet
     if(f.state==='strike') sp*=.55; if(f.state==='shoot') sp*=1.35; if(f.stun>0) sp*=.15; if(f.duck>.4) sp*=.55; if(f.blk>.5) sp*=.5;
     const wn=fenceInfo(f), pinned=wn.room<.4;                            // on the rail the fence holds him: no drift, only what the stick asks for
     let mf=f.moveF+f.wob*Math.sin(t*2.7+f.ph)*.5*(pinned?.15:1), ms=f.moveS+f.wob*Math.cos(t*2.3+f.ph)*.7*(pinned?.15:1);
@@ -3601,6 +3607,7 @@ const ROSTER={
   {id:'moala',  first:'Taniela',last:'Moala',    nick:'Sky',          from:'New Zealand',style:'kicker',  rec:[13,2], skin:'brown',hair:'black',beard:false,bald:false,tr:8, blurb:'Kicks like a middleweight, hits like a heavyweight.'},
   {id:'nystr',  first:'Oskar',  last:'Nyström',  nick:'Bear',         from:'Finland',    style:'boxer',   rec:[12,3], skin:'pale', hair:'light',beard:true, bald:false,tr:6, blurb:'Surprisingly light on his feet. Good jab for a big man.'}]
 };
+const FOOT_STYLE={pressure:1.1,brawler:1.02,wrestler:1.0,boxer:1.07,counter:1.05,kicker:1.03,sniper:.97,bjj:.96,mma:1.01};   // how well a style travels: the walk-forward men cover ground, the grapplers plod
 const STYLE_MOD={counter:{chin:.05,speed:.01},pressure:{cardio:.15,power:.03},kicker:{reach:.04,speed:.02},boxer:{speed:.05},brawler:{power:.12,speed:-.04,chin:.05,cardio:-.1},sniper:{reach:.07,speed:.02},wrestler:{cardio:.12,chin:.04,speed:-.02},bjj:{cardio:.08},mma:{cardio:.04,speed:.01}};
 function divOf(id){ return DIVS.find(d=>d.id===id)||DIVS[2]; }
 function findFighter(id){ for(const k in ROSTER){ const f=ROSTER[k].find(x=>x.id===id); if(f) return {fd:f,div:k,rank:ROSTER[k].indexOf(f)}; } return null; }
@@ -4668,7 +4675,7 @@ function netGuestFrame(raw){
      We add the movement his recent inputs will cause that the host has not shown yet, then let the host's picture take over. */
   const live=game.state==='fight'&&E.state!=='down'&&!E.gpos&&!E.cl&&!GR&&E.state!=='shoot'&&E.stun<=0;
   NET.hist=NET.hist||[];
-  if(live){ const m=localMove(a.ms,a.mf,E); let sp=1.72*Math.sqrt((E.stats&&E.stats.speed)||1)*(.6+.4*E.stamina/100); if(E.state==='strike') sp*=.55; if(msg.b) sp*=.5;
+  if(live){ const m=localMove(a.ms,a.mf,E); let sp=2.08*(E.foot||1)*(.6+.4*E.stamina/100)*(1-.3*clamp(E.wob||0,0,1)); if(E.state==='strike') sp*=.55; if(msg.b) sp*=.5;
     let mf=m.f, ms=m.s; const ml=Math.hypot(mf,ms); if(ml>1){ mf/=ml; ms/=ml; } const tf=mf*(mf<0?.85:1)*sp, ts=ms*.9*sp;
     NET.hist.push({t:now,dx:(E.Fx*tf+E.Rx*ts)*raw,dz:(E.Fz*tf+E.Rz*ts)*raw}); }
   const lag=(NET.ping||80)+NET.iv*1.5+30; NET.hist=NET.hist.filter(h=>now-h.t<lag);
@@ -4729,6 +4736,8 @@ function makeFighters(){
   P=mkFighter({id:'P',name:m.p.name,x:-3.3,yaw:0,side:1,stats:Object.assign({},m.p.stats),bulk:m.p.bulk});
   E=mkFighter({id:'E',name:m.e.name,x:3.3,yaw:Math.PI,side:-1,stats:Object.assign({},m.e.stats),bulk:m.e.bulk});
   P.opp=E; E.opp=P;
+  /* how fast each man moves his feet: his hand speed, his style and his size. A marcher and a boxer do not cover ground alike. */
+  for(const [f,spec] of [[P,m.p],[E,m.e]]) f.foot=clamp((FOOT_STYLE[spec.style]||1)*(.55+.5*f.stats.speed)/(f.bulk||1),.7,1.32);
   grapStats(P,m.p.style); grapStats(E,m.e.style);
   applyTraits(P,m.p.traits); applyTraits(E,m.e.traits);
   if(m.p.gx) for(const k in m.p.gx) P.stats[k]=(P.stats[k]||1)*m.p.gx[k];          // career training: wrestling and jiu-jitsu
