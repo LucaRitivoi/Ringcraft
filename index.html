@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.13 · 15 Dec 2026';
+const VER='v1.14 · 15 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -400,7 +400,7 @@ const PACE={
 for(const k in PACE){ const d=S[k]; if(!d) continue; const q=PACE[k]; d.wind=q[0]; d.ext=q[1]; d.hold=q[2]; d.ret=q[3]; }
 
 /* ---------- game state & fighter ---------- */
-const game={state:'menu',round:1,time:ROUND_T,hitstop:0,shake:0,slow:1,zoomK:0,popups:[],parts:[],introT:0,endT:0,cards:[],result:null,t:0,s:0,fightCall:false,hintT:0,energy:0};
+const game={state:'menu',round:1,time:ROUND_T,hitstop:0,shake:0,slow:1,zoomK:0,popups:[],parts:[],introT:0,endT:0,cards:[],result:null,t:0,s:0,fightCall:false,hintT:0,energy:0,koCin:null,lastHitKey:'',lastKOKey:''};
 let P,E;
 const AI={t:.5,seen:0,combo:[],moveT:0,mF:0,mS:0,circ:1,circT:1,st:null,pace:1,sided:false,hitRoll:false,lastDodge:-9,covT:0,cover:false,gT:0,dodge:null,dodgeT:0,dodgeDelay:0,react:.5,aggr:.5,skill:.5,tapT:0};
 
@@ -1107,7 +1107,7 @@ function startStrike(f,key){
   if(f.cl&&NO_CLINCH.has(key)) return false;                          // no room for kicks and spinning stuff in the clinch
   if(key==='knee'&&f.cl){ f.kAlt=!f.kAlt; key=(f.cl==='att'&&Math.random()<.55?'kneeH':'kneeB')+(f.kAlt?'L':''); }   // clinch knees alternate legs; the collar tie drags his head into them
   if(key==='knee') key=(f.opp.duck>.4||f.opp.wob>.45||f.opp.leanA>.3)?'kneeH':'kneeB';
-  if(f.state!=='idle'||f.recover>0||f.stun>0||f.stagger>0||f.stamina<1||f.fall>0||game.state!=='fight') return false;
+  if(f.state!=='idle'||f.recover>0||f.stun>0||f.stagger>0||f.stamina<1||f.fall>0||(game.state!=='fight'&&!(game.state==='koEnd'&&game.koCin&&f===game.koCin.winner))) return false;
   if(!isGnp(key)&&game.t-(f.gasT||-9)<1.1) return false;                // completely gassed: a moment before the arms will go again
   if(f.gpos&&(f.gpos!=='top'||!isGnp(key)||(GR&&(GR.sub||GR.entry)))) return false;          // on the mat: only the top man strikes
   const od=(f.opp.state==='down'&&!f.opp.getting)||f.gpos==='top';
@@ -1185,6 +1185,7 @@ function updateStrike(f,dt){
 function resolveHit(a,o,s,pos,z){
   const d=s.def; s.hit=true;
   if(o.state==='down'||o.gpos){ groundHit(a,o,s,pos,z); return; }
+  game.lastHitKey=s.key;
   const org=originOf(a,d), R=RCH(a,d), l=dist3(org,z);
   const q=clamp(1.1-Math.abs(l/R-.8)*1.6,.45,1);
   const spd=clamp(s.spd/(isFoot(d)?4.9:4.2),.55,1.25), sf=(.42+.58*a.stamina/100)*(a.stamina<15?.65+.35*a.stamina/15:1);      // gassed shots are arm punches
@@ -1210,7 +1211,7 @@ function resolveHit(a,o,s,pos,z){
   dmg*=1-red;                                          // the guard takes most of a blocked shot: red is what got through
   if(!blocked){ o.cc=o.ccT>0?o.cc+1:1; o.ccT=1.0; dmg*=Math.max(.5,1-.11*(o.cc-1)); }
   else o.ccT=Math.max(o.ccT,.4);
-  if(game.match&&game.match.boss&&a===E&&!blocked){ o.hp.head.cur=0; o.hp.head.perm=0; knockDown(o,true,'head'); return; }   // chapter 6: one clean shot ends it
+  if(game.match&&game.match.boss&&a===E&&!blocked&&s.key===game.match.koKey){ o.hp.head.cur=0; o.hp.head.perm=0; o.flashKO=true; game.lastKOKey=s.key; if(STORY&&STORY.flags) STORY.flags.bkoLast=s.key; knockDown(o,true,'head'); return; }   // chapter 9: only the chosen flash shot ends it
   const zm=d.zone==='head'?1:d.zone==='body'?.85:.5, k=blocked?.3:1;
   const tough=1-.16*o.wob;                                             // survival instinct: a wobbled fighter tucks his chin
   dmg*=tough;
@@ -1227,7 +1228,7 @@ function resolveHit(a,o,s,pos,z){
   let hx=ax, hz=az; if(s.pv){ const gx=pos.x-s.pv.x, gz=pos.z-s.pv.z, gl=Math.hypot(gx,gz); if(gl>1e-4){ hx=gx/gl; hz=gz/gl; } }
   const mxd=ax*.55+hx*.45, mzd=az*.55+hz*.45, ml=Math.hypot(mxd,mzd)||1, dx=mxd/ml, dz=mzd/ml;
   const du=dx*o.Fx+dz*o.Fz, dv=dx*o.Rx+dz*o.Rz;
-  const rockBefore=o.rock;
+  const rockBefore=o.rock; let wx=ax, wz=az;
   if(d.zone==='head'){
     o.rock+=dmg*(d.rk||1)*1.05*(blocked?(d.zone==='head'?.12:.25):1)*(1-.15*o.wob)*(1+.6*(1-o.stamina/100));       // a tired fighter is easier to hurt; a blocked head kick barely rocks anyone
     /* the head goes where the punch was travelling: straight shots snap it straight back, hooks and kicks carry it
@@ -1236,7 +1237,7 @@ function resolveHit(a,o,s,pos,z){
     const arc={hook:1,hookR:1,overhand:.75,hkick:1,hkickL:1,elbow:.85,elbowL:.85,shk:1.1,shsk:.45,kneeH:.1,kneeHL:.1}[key]||0;
     const up=(key==='upper'||key==='upperL'||/^knee|fknee/.test(key))?1:0;
     const rag=clamp(1+(1-o.hp.head.cur/100)*1.5+o.wob*.9+(o.rock>60?.4:0),1,3.4);
-    const lx=a.Rx*side, lz=a.Rz*side, wx=ax*(1-arc*.75)+lx*arc, wz=az*(1-arc*.75)+lz*arc;
+    const lx=a.Rx*side, lz=a.Rz*side; wx=ax*(1-arc*.75)+lx*arc; wz=az*(1-arc*.75)+lz*arc;
     const du2=wx*o.Fx+wz*o.Fz, dv2=wx*o.Rx+wz*o.Rz, K=pw*k*rag;
     o.hd.vu+=du2*330*SC*K; o.hd.vv+=dv2*400*SC*K; o.hd.vy+=(up?220:arc?-30:18)*SC*K;   // the head travels a few centimetres, not a foot
     o.leanV-=pw*k*rag*(up?9:7*(1-arc*.55));                                         // snapped back by straight shots and uppercuts
@@ -1281,10 +1282,11 @@ function resolveHit(a,o,s,pos,z){
   if(d.zone==='head'&&rockBefore<ROCK_T&&o.rock>=ROCK_T&&o.rock<100){ o.stagger=.95; o.stun=Math.max(o.stun,.7); o.recover=Math.max(o.recover,.5); o.kx+=wx*pw*330*SC; o.kz+=wz*pw*330*SC; o.leanV-=pw*3; game.hitstop=Math.max(game.hitstop,.2); popup({x:o.pose.head.x,y:o.pose.head.y+.55,z:o.pose.head.z},'ROCKED','#ff8a7a'); }
   /* flash knockout: a perfect heavy shot on a tired man or a man caught lunging can switch the lights off outright, whatever
      his health bar says. Rare on purpose: about one in fifty clean power shots, more when he is gassed or wide open. */
-  if(!blocked&&o.state!=='down'&&d.zone!=='leg'&&pw>=1.02&&Math.random()<clamp((pw-1)*.026+clamp((55-o.stamina)/55,0,1)*.014+(exposed?.02:0),0,.06)){
+  if(!blocked&&o.state!=='down'&&d.zone!=='leg'&&pw>=1.02&&!(game.match&&game.match.boss)&&Math.random()<clamp((pw-1)*.026+clamp((55-o.stamina)/55,0,1)*.014+(exposed?.02:0),0,.06)){
     o.flashKO=true; knockDown(o,true,d.zone); return;
   }
   if(game.match&&game.match.boss&&o===E){ for(const k in o.hp){ o.hp[k].cur=100; o.hp[k].perm=100; } o.rock=0; o.wob=0; o.stamina=Math.min(100,o.stamina+6); }   // he cannot be hurt
+  if(game.match&&game.match.boss&&a===E){ for(const k in o.hp){ const z=o.hp[k]; z.perm=Math.max(z.perm,30); z.cur=Math.max(z.cur,30); } o.rock=Math.min(o.rock,86); }   // chapter 9: nothing but the flash finish puts you down
   if(o.state!=='down'){
     const zn=o.hp[d.zone];
     if(zn.cur<=0){ const fin=zn.perm<=(d.zone==='head'?30:20); knockDown(o,fin,d.zone); if(!fin) zn.cur=Math.max(zn.perm*.5,18); }   // emptied a bar: down, and out if the permanent damage is too deep
@@ -1334,6 +1336,7 @@ function groundHit(a,o,s,pos,z){
 /* the referee: stops it on HEAD HEALTH and DEFENCE, never on a fixed count. A fighter who covers, moves or works to escape
    is allowed to keep fighting; a badly hurt one who keeps eating clean shots without answering is saved. */
 function refWatch(o,cover){
+  if(game.match&&game.match.boss&&o===E){ o.hp.head.cur=100; o.hp.head.perm=100; return; }   // chapter 9: Bendor cannot be stopped
   const h=o.hp.head.cur, def=cover||(GR&&GR.att&&GR.att.who===o)||game.t-(o.lastAttT||-9)<2||game.t-(o.lastThrowT||-9)<1.5||(o.getting);
   if(h<=0){ stoppage(o,o.hp.head.perm<=30?'K.O.':'REF STOPS IT'); return; }
   if(h<22&&!def&&o.unN>=4){ stoppage(o,'REF STOPS IT'); return; }                             // hurt, not defending, eating shot after shot
@@ -1348,7 +1351,7 @@ function knockDown(f,final,zone){
   if(f.cl) clinchBreak(f,'kd'); f.shoot=null; f.td=false;
   f.fallT=0; f.fallDelay=final?.12:.18;
   f.fallDur=(final?.5:.56)*(zone==='body'?1.2:zone==='leg'?.85:1);   // a body shot folds him over, a leg shot drops him fast (a knockout also plays in slow motion)
-  f.state='down'; f.strike=null; f.downT=0; f.kd++; f.rkd++; if(f.opp&&f.opp.fs) f.opp.fs.kd++; f.final=final; f.getting=false; f.getT=0; f.gpDmg=0; f.tko=false;
+  f.state='down'; f.strike=null; f.downT=0; f.kd++; f.rkd++; if(f.opp&&f.opp.fs) f.opp.fs.kd++; f.final=final; f.getting=false; f.getT=0; f.gpDmg=0; f.tko=false; f.koStand=!!final; if(final) game.lastKOKey=game.lastHitKey;
   f.getup=final?99:clamp(2.1+f.kd*.4+(f.hp.head.cur<25?.6:0),2.1,3.4); f.tko=final&&(zone==='body'||zone==='leg');
   f.rock=Math.min(f.rock,60); f.stun=0; f.moveF=0; f.moveS=0; f.duckIn=0; f.buffer=null;
   // fall backwards if there is room, otherwise pick the direction with the most open canvas (never into the fence)
@@ -1436,11 +1439,12 @@ function stepFighter(f,dt,t){
     const ml=Math.hypot(mf,ms); if(ml>1){ mf/=ml; ms/=ml; }
     const tf=mf*(mf<0?.85:1)*sp, ts=ms*.9*sp;
     let wvx=f.Fx*tf+f.Rx*ts, wvz=f.Fz*tf+f.Rz*ts, gnpT=0;
-    if(f.gnpOn&&o.state==='down'&&!o.getting&&!o.final){
+    if(f.gnpOn&&o.state==='down'&&!o.getting&&(!o.final||(game.state==='koEnd'&&game.koCin&&f===game.koCin.winner))){
       // walk to the downed fighter's head and drop into top position beside it
       const hp=downPt(o,1.62), px=-o.fdz, pz=o.fdx, sd=ringRoom(hp.x+px*.6,hp.z+pz*.6)>=ringRoom(hp.x-px*.6,hp.z-pz*.6)?1:-1;
       const tx=hp.x+px*sd*.55-o.fdx*.1, tz=hp.z+pz*sd*.55-o.fdz*.1, ex=tx-f.x, ez=tz-f.z, el=Math.hypot(ex,ez);
-      if(el>.08){ const v=Math.min(2.4,el*6); wvx=ex/el*v; wvz=ez/el*v; } else { wvx=0; wvz=0; }
+      const vs=game.state==='koEnd'&&game.koCin?Math.min(3.6,el*9):Math.min(2.4,el*6);
+      if(el>.08){ const v=vs; wvx=ex/el*v; wvz=ez/el*v; } else { wvx=0; wvz=0; }
       gnpT=el<.35?1:0;
     }else f.gnpOn=false;
     if(pinned){                                                                        // walk into the fence and you stop; only a sideways input steps along it
@@ -2105,8 +2109,9 @@ function aiDecide(f,o,d){
   if(f.state!=='idle'||f.stun>0||AI.combo.length) return;
   if(f.wob>.35){ aiMove(-1,Math.random()<.5?.8:-.8,rnd(.3,.6)); return; }   // hurt: get out of the pocket at an angle
   if(f.cl) return;
+  if(f.koShot&&Math.random()<.6){ AI.combo=[f.koShot]; return; }           // chapter 9: Bendor keeps hunting his one flashy finish
   const gp=(AI.st.grap||0)*(.7+.5*AI.skill);
-  if(game.t>(AI.gCd||0)&&f.stamina>30&&o.state!=='down'){                    // grapplers mix in clinches and level changes
+  if(!f.koShot&&game.t>(AI.gCd||0)&&f.stamina>30&&o.state!=='down'){        // grapplers mix in clinches and level changes
     if(d<1.12&&Math.random()<gp*.3){ AI.gCd=game.t+rnd(4,8); grappleAct(f,'clinch'); return; }
     if(d>.85&&d<1.9&&Math.random()<gp*.2*((o.state==='strike'||o.recover>.1)?2.5:1)){ AI.gCd=game.t+rnd(4,9)*(1.3-gp*.6); grappleAct(f,'td'); return; }   // real wrestlers shoot often, and again soon after
   }
@@ -2939,6 +2944,12 @@ function updateCamera(raw){
   const ap=P.fall>.05?downPt(P,.9):P, ae=E.fall>.05?downPt(E,.9):E, sep=Math.hypot(ae.x-ap.x,ae.z-ap.z);
   const RS=game.state==='koScene'||game.state==='decisionScene';
   if(RS){ cam.yaw=0; cam.cx=portrait?.3:.45; cam.cz=0; cam.persp=9; cam.eye=1.3; cam.hor=PH*(portrait?.4:.38); cam.S=Math.min((PH*(portrait?.7:.8)-cam.hor)/cam.eye,PW*(portrait?.22:.17)); return; }     // the result: an eye-level shot from in front
+  if(game.koCin&&game.state==='koEnd'){                                       // the knockout cutscene: push in on the man on the canvas
+    const K=game.koCin, lp=downPt(K.loser,1.25), w=K.winner, k=1-Math.exp(-raw*3);
+    cam.persp=0; cam.cx=lerp(cam.cx,(lp.x+w.x)/2,k); cam.cz=lerp(cam.cz,(lp.z+w.z)/2,k);
+    cam.S=lerp(cam.S,(portrait?82:112)*(1+clamp(K.t*.025,0,.16)),1-Math.exp(-raw*2.2));
+    cam.rk=lerp(cam.rk,0,1-Math.exp(-raw*4)); cam.erk=lerp(cam.erk,0,1-Math.exp(-raw*4)); return;
+  }
   cam.persp=0;
   const k=1-Math.exp(-raw*5), FO=showFocus();
   if(FO){ const k2=1-Math.exp(-raw*2.2); cam.cx=lerp(cam.cx,FO.x,k2); cam.cz=lerp(cam.cz,FO.z,k2); cam.S=lerp(cam.S,FO.S*(portrait?.8:1)*(PW/384),k2); return; }
@@ -3184,6 +3195,7 @@ function render(raw){
     PX.fillStyle=q.blk?'rgba(200,215,230,'+k+')':(q.kind===1?'rgba(255,190,80,'+k+')':'rgba(255,245,220,'+k+')'); PX.fillRect(Math.round(s.x)-(sz>>1),Math.round(s.y)-(sz>>1),sz,sz); }
   if(!(cam.persp&&(game.state==='koScene'||game.state==='decisionScene'))) drawFence(V,true);
   if(game.state==='announce'){ drawCaption(game.sh&&game.sh.cap); ptxt('TAP TO SKIP',PW-6,10,5,'#93a3b3','right',.7); }
+  else if(game.state==='koEnd'&&game.koCin) drawKoCin();
   else if(game.state==='koScene'||game.state==='decisionScene'){ ptxt('TAP TO SKIP',PW-6,10,5,'#93a3b3','right',.6); }
   else drawHUD();
   // rocked: the whole picture tilts and doubles up
@@ -3240,6 +3252,25 @@ function drawHUD(){
     ptxt(P.cl==='att'?'B KNEE  RT+X/Y ELBOW  RB+A TRIP  RB+X LET GO':'HOLD AWAY TO BREAK  RB+X FIGHT FOR THE TIE',PW/2,PH-14,5,'#cfd8e2','center'); }
   if(game.state==='roundEnd') ptxt('END OF ROUND',PW/2,cy,Math.round(big*.7),'#e9eef3','center');
   if(game.toast&&game.toast.life>0){ game.toast.life-=1/60; ptxt(game.toast.t,PW/2,PH-8,7,'#e6b04a','center',clamp(game.toast.life,0,1)); }
+}
+/* the letterbox and the words over the knockout cutscene: text is measured on the pixel buffer so a phone never cuts it */
+function kfitK(txt,size,maxW){ const g=PX; let s=size; g.font=s+'px '+PF; while(s>4&&g.measureText(txt).width>maxW){ s--; g.font=s+'px '+PF; } return s; }
+function kwrapK(txt,size,maxW){ const g=PX, out=[]; let cur=''; g.font=size+'px '+PF; for(const w of String(txt).split(' ')){ const t=cur?cur+' '+w:w; if(cur&&g.measureText(t).width>maxW){ out.push(cur); cur=w; } else cur=t; } if(cur) out.push(cur); return out; }
+function drawKoCin(){
+  const g=PX, K=game.koCin; if(!K) return; const t=K.t, bar=Math.round(PH*.14*clamp(t/.25,0,1)), m=portrait?28:8;
+  for(const p of game.popups){ const s=proj(p,{}), a=clamp(1.4-p.t,0,1); ptxt(p.txt,s.x,Math.max(bar+10,s.y-p.t*12),7,p.col,'center',a); }
+  g.fillStyle='#05070d'; g.fillRect(0,0,PW,bar); g.fillRect(0,PH-bar,PW,bar);
+  if(bar<14) return;
+  const a=clamp(t*3,0,1), flash=t<1.15, head=flash?(K.label+' — FLASH KNOCKOUT'):'OUT COLD', maxW=PW-m*2-4;
+  const hl=kwrapK(head,flash?7:10,maxW), hsz=kfitK(hl.reduce((p,c)=>c.length>p.length?c:p,''),flash?7:10,maxW);
+  hl.forEach((l,i)=>ptxt(l,PW/2,Math.round(bar/2)+3+(i-(hl.length-1)/2)*8,hsz,flash?'#ffc23d':'#ff6b5a','center',a));
+  const cap=K.boss1
+    ?(t<1.35?'You are out cold. The fight is over.':t<2.9?'Bendor is not done. He follows you down and keeps punching.':'The referee pulls Bendor off you.')
+    :(K.winner===P?(t<1.35?'He is out cold.':t<2.9?'You follow him down. The referee runs in.':'The referee pulls you off him.')
+                  :(t<1.35?'You are out cold.':t<2.9?cap1(K.winner.name)+' follows you down.':'The referee pulls him off you.'));
+  const cs=5, lines=kwrapK(cap,cs,maxW), y0=PH-Math.round(bar/2)-(lines.length-1)*4+2;
+  lines.forEach((l,i)=>ptxt(l,PW/2,y0+i*8,cs,'#e9eef3','center',a));
+  if(t>1.25) ptxt('TAP TO SKIP',PW-m,PH-5,4,'#93a3b3','right',.7);
 }
 function drawDecision(){                                                          // paced by the announcer: each judge's card appears as it is read
   const R=game.res, D=game.dec; if(!R||!D) return; const T=R.T, g=PX, w=Math.min(300,PW-20), x=(PW-w)/2, y=Math.round(PH*.42);
@@ -3497,14 +3528,15 @@ function showTick(raw){
   }
 }
 function showSkip(){
+  if(game.state==='koEnd'&&game.koCin){ if(game.koCin.t>.5) game.koCin.done=1; return true; }
   if(game.state==='walkout'||game.state==='announce'){ if(NET.on&&NET.g){ netSend({t:'a',a:'skip'}); return; } annStop(); showNext(); return true; }
   if(game.state==='decisionScene'||game.state==='koScene'){ if(NET.on&&NET.g){ netSend({t:'a',a:'skip'}); return; } const R=game.res; if(R){
       if(!R.raised){ annStop(); const k=R.L.findIndex(l=>l[1]==='name'||l[1]==='draw'); R.jShown=game.dec?game.dec.J.length:0; if(R.revealT==null) R.revealT=R.T; R.li=k<0?R.L.length:k; R.lineT=-99; R.spoke=false; R.est=0; }
       else R.end=R.T; } return true; }
   return false;
 }
-addEventListener('pointerdown',e=>{ if(ov.hidden&&(SHOW_STATES[game.state]||game.state==='decisionScene'||game.state==='koScene')&&!e.target.closest('#ctl button,#pause,#mute,#view')) showSkip(); });
-addEventListener('keydown',e=>{ if(typing(e)) return; if((e.code==='Space'||e.code==='Enter')&&(SHOW_STATES[game.state]||game.state==='decisionScene'||game.state==='koScene')){ e.preventDefault(); showSkip(); } });
+addEventListener('pointerdown',e=>{ if(ov.hidden&&(SHOW_STATES[game.state]||game.state==='decisionScene'||game.state==='koScene'||(game.state==='koEnd'&&game.koCin))&&!e.target.closest('#ctl button,#pause,#mute,#view')) showSkip(); });
+addEventListener('keydown',e=>{ if(typing(e)) return; if((e.code==='Space'||e.code==='Enter')&&(SHOW_STATES[game.state]||game.state==='decisionScene'||game.state==='koScene'||(game.state==='koEnd'&&game.koCin))){ e.preventDefault(); showSkip(); } });
 
 /* the walkout picture: the camera walks backwards in front of the fighter, down an aisle through the crowd */
 const WCROWD=(()=>{ const R=(s=>()=>{ s=(s*16807)%2147483647; return s/2147483647; })(11), a=[];
@@ -4928,6 +4960,24 @@ function storyMatch(){
   return m;
 }
 function storyFight(){ audioInit(); showTape(storyMatch(),()=>showStory()); }
+/* the first Bendor fight ends one way only: a flashy knockout. Every attempt gets a different one. */
+const BOSS_KOS=[['hkick','HEAD KICK'],['shk','SPINNING HEEL KICK'],['fknee','FLYING KNEE'],['superman','SUPERMAN PUNCH'],['upper','UPPERCUT'],['overhand','OVERHAND RIGHT'],['shsk','SPINNING SIDE KICK'],['hkickL','SWITCH HEAD KICK']];
+function pickBossKO(){
+  const m=game.match; if(!m) return;
+  const f=STORY?(STORY.flags=STORY.flags||{}):{}, n=BOSS_KOS.length;
+  let i=f.bko==null?Math.floor(Math.random()*n):((f.bko%n)+n)%n;
+  if(BOSS_KOS[i][0]===f.bkoLast) i=(i+1)%n;              // never the same finish twice in a row
+  m.koKey=BOSS_KOS[i][0]; m.koLabel=BOSS_KOS[i][1]; f.bko=(i+1)%n;
+  if(STORY) saveStory();
+}
+/* the loss in that fight is written once: a retry takes it back, so the record does not fill up with attempts */
+function storyUndoLast(){
+  if(!STORY) return;
+  const h=STORY.hist&&STORY.hist[0];
+  if(h){ if(h.win) STORY.w=Math.max(0,(STORY.w||0)-1); else STORY.l=Math.max(0,(STORY.l||0)-1); STORY.hist.shift(); STORY.fights=Math.max(0,(STORY.fights||1)-1); }
+  STORY.stage='scene'; delete STORY.flags.camp; if(STORY.chap===SCH.length-1) delete STORY.final;
+  saveStory();
+}
 /* run the chapter's job, then come back to the story card with the result */
 function storyMission(){
   const ch=storyCh(); if(!ch||!ch.mission) return;
@@ -5010,7 +5060,7 @@ function showStoryCreate(){
     '<label class="fld"><span>Nickname</span><input id="snick" maxlength="18" placeholder="Optional" value="'+esc(c.nick)+'"></label>'+
     '<p class="dim">Heavyweight. Twenty chapters: ten fights, and eight jobs that are not fights. A separate save: this does not touch your career or your gym.</p>'+
     '<h3>Difficulty</h3><div class="tabs">'+SDIFFS.map(k=>'<button type="button" class="tab'+(k===c.diff?' on':'')+'" data-df="'+k+'">'+DIFF[k].name+'</button>').join('')+'</div>'+
-    '<p class="dim">'+({easy:'The computer is slow and soft. Restart any fight from the pause menu.',normal:'A fair fight. Restart any fight from the pause menu.',hard:'He throws more, reads you better and hits harder. Restart any fight from the pause menu.',legendary:'No restarts. No second chances. One story, one ending.'})[c.diff]+'</p></div>'+
+    '<p class="dim">'+({easy:'The computer is slow and soft. Restart any fight from the pause menu.',normal:'A fair fight. Restart any fight from the pause menu.',hard:'He throws more, reads you better and hits harder. Restart any fight from the pause menu.',legendary:'No restarts. No second chances. One story, one ending. Only the first Bendor fight gives you another try.'})[c.diff]+'</p></div>'+
     '<div class="col"><h3>Style</h3><div class="tabs">'+stys+'</div><h3>Skin</h3><div class="sws">'+sw(SKINS,'skin',c.skin)+'</div><h3>Hair</h3><div class="sws">'+sw(HAIRS,'hair',c.hair)+'</div>'+
     '<div class="row"><button type="button" class="tab'+(c.beard?' on':'')+'" id="sbeard">Beard</button><button type="button" class="tab'+(c.bald?' on':'')+'" id="sbald">Shaved head</button></div><h3>Shorts</h3><div class="sws">'+trs+'</div>'+
     '<div class="row"><button class="btn" id="sgo2" type="button">Start the story</button><button class="btn ghost" id="sback" type="button">Back</button></div></div></div>';
@@ -5354,14 +5404,14 @@ function makeFighters(){
   applyLook('P',m.p.look,'#22314f'); applyLook('E',m.e.look,'#4a1a1c');   // dark MMA gloves with a hint of corner colour
   const DK=m.diffK||diff;
   if(m.mode!=='vs'){ E.stats.power*=DIFF[DK].power; E.stats.chin*=DIFF[DK].chin; }      // difficulty only changes the computer
-  if(m.boss){ E.stats.power=3.2; E.stats.chin=4; E.stats.speed=1.34; E.stats.cardio=2; E.stats.reach=1.1; }   // chapter 6: Bendor is untouchable
+  if(m.boss){ E.stats.power=3.2; E.stats.chin=4; E.stats.speed=1.34; E.stats.cardio=2; E.stats.reach=1.1; E.koShot=m.koKey||null; }   // chapter 9: Bendor is untouchable, and he hunts one flashy finish
   for(const f of [P,E]){ f.pose=basePose(f,0); computeLimbs(f); }
 }
 function beginRound(){
   cam.init=false;
   game.state='intro'; game.introT=game.cd?4.5:2.6; game.introLen=game.introT; game.cd=false; game.time=ROUND_T; game.slow=1; game.paused=false;
   for(const f of [P,E]){
-    f.x=f===P?-3.3:3.3; f.z=0; f.gnp=0; f.gnpOn=false; f.gpDmg=0; f.tko=false; f.fdx=-1; f.fdz=0; f.yaw=f===P?0:Math.PI; f.vx=f.vz=f.kx=f.kz=0; f.moveF=f.moveS=0; f.slip.t=9; f.dodgeCd=0; f.phi=.7; f.state='idle'; f.strike=null; f.buffer=null; f.recover=0; f.stun=0; f.fall=0; f.downT=0; f.getting=false; f.final=false;
+    f.x=f===P?-3.3:3.3; f.z=0; f.gnp=0; f.gnpOn=false; f.gpDmg=0; f.tko=false; f.fdx=-1; f.fdz=0; f.yaw=f===P?0:Math.PI; f.vx=f.vz=f.kx=f.kz=0; f.moveF=f.moveS=0; f.slip.t=9; f.dodgeCd=0; f.phi=.7; f.state='idle'; f.strike=null; f.buffer=null; f.recover=0; f.stun=0; f.fall=0; f.downT=0; f.getting=false; f.final=false; f.koStand=false; f.flashKO=false;
     f.rock=0; f.wob=0; f.duck=0; f.duckIn=0; f.lastKey=''; f.chainN=0; f.lastImp=-9; f.ft=null; f.guard=100; f.guardBrk=0; f.gHitT=9; grapReset(f); f.rscore=0; f.rkd=0; f.rlanded=0; f.rthrown=0; f.rtaken=0; f.rd={dmg:0,sig:0,rocks:0,hurtT:0,segs:0,s0:0};
     f.hd={u:0,v:0,y:0,vu:0,vv:0,vy:0}; f.leanA=.08; f.leanV=0; f.unans=0; f.unN=0; f.outLog=[]; f.lastThrowT=-9;
     if(game.round>1){ f.stamMax=Math.min(100,f.stamMax+7); f.stamina=f.stamMax; for(const k in f.hp){ const z=f.hp[k]; z.perm=Math.min(100,z.perm+4); z.cur=z.perm; z.t=9; } }   // the corner patches up some damage between rounds
@@ -5384,7 +5434,8 @@ function beginRound(){
 function newFight(){
   game.dec=null;
   if(!game.match) game.match=defaultMatch();
-  game.rounds=game.match.rounds||3; game.round=1; game.cards=[]; game.result=null; game.hintT=0;
+  game.rounds=game.match.rounds||3; game.round=1; game.cards=[]; game.result=null; game.hintT=0; game.koCin=null;
+  if(game.match.boss&&!game.match.boss2) pickBossKO();                      // the first Bendor fight: a new flash finish every time
   makeFighters(); ov.hidden=true;
   if(showOn&&game.match.mode!=='tut'){ startShow(); return; }
   game.cd=true; beginRound(); ctl.hidden=false;
@@ -5398,7 +5449,7 @@ function pauseGame(){
   comm.shut(); game.paused=true; ctl.hidden=true; pauseBtn.hidden=true; viewBtn.hidden=true; muteBtn.hidden=true;
       ov.innerHTML='<div class="card narrow"><h3>Paused</h3><h2>Take a breath</h2>'+
     '<div class="row"><button class="btn" id="resume" type="button">Resume</button><button class="btn ghost" id="pstats" type="button">Fight stats</button><button class="btn ghost" id="pctl" type="button">Controls</button><button class="btn ghost" id="pgrp" type="button">Grappling help</button>'+
-    (game.match&&game.match.mode==='story'&&storyDiff()!=='legendary'?'<button class="btn ghost" id="prestart" type="button">Restart fight</button>':'')+
+    (game.match&&game.match.mode==='story'&&(storyDiff()!=='legendary'||(game.match.boss&&!game.match.boss2))?'<button class="btn ghost" id="prestart" type="button">Restart fight</button>':'')+
     '<button class="btn ghost" id="quit" type="button">Main menu</button></div></div>';
     if($('prestart')) $('prestart').onclick=()=>{ audioInit(); resumeGame(); ov.hidden=true; newFight(); };
   ov.hidden=false;
@@ -5514,12 +5565,13 @@ function showEnd(headline,sub,win){
     (game.cards.length?'<table><tr><th>'+(game.dec?'Judge':'Scorecard')+'</th><th>'+cap1(P.name)+'</th><th>'+cap1(E.name)+'</th></tr>'+rows+(game.dec?'':'<tr class="tot"><td>Total</td><td>'+t.p+'</td><td>'+t.e+'</td></tr>')+'</table>':'')+
     (game.note?'<div class="quote"><p>'+esc(game.note)+'</p></div>':'')+
     (gm?'':stor?'<p class="dim">Story · '+storyLine()+' · chapter '+(STORY.chap+1)+' of '+SCH.length+'</p>':vsm?'<p class="dim">Local versus · '+esc(cap1(P.name))+' (P1) vs '+esc(cap1(E.name))+' (P2)</p>':car2?'<p class="dim">Career '+CAR.w+'-'+CAR.l+(CAR.pts?' · '+CAR.pts+' training point'+(CAR.pts>1?'s':'')+' to spend':'')+'</p>':car?'<p class="dim">Career '+career.w+'-'+career.l+(career.pts?' · '+career.pts+' training point'+(career.pts>1?'s':'')+' to spend':'')+'</p>':'<p class="dim">Quick fight record '+r.w+'-'+r.l+' · '+r.ko+' KO</p>')+
-    '<div class="row">'+(gm?'<button class="btn" id="cont" type="button">Back to fight night</button>':(car||stor)?'<button class="btn" id="cont" type="button">'+(stor?'Continue the story':'Continue career')+'</button>':'<button class="btn" id="again" type="button">Rematch</button><button class="btn ghost" id="other" type="button">New opponent</button>')+'<button class="btn ghost" id="estats" type="button">Fight stats</button><button class="btn ghost" id="menu" type="button">Main menu</button></div></div>';
+    '<div class="row">'+(gm?'<button class="btn" id="cont" type="button">Back to fight night</button>':(car||stor)?'<button class="btn" id="cont" type="button">'+(stor?'Continue the story':'Continue career')+'</button>'+(stor&&game.match.boss&&!game.match.boss2?'<button class="btn ghost" id="eretry" type="button">Restart fight</button>':'')+'':'<button class="btn" id="again" type="button">Rematch</button><button class="btn ghost" id="other" type="button">New opponent</button>')+'<button class="btn ghost" id="estats" type="button">Fight stats</button><button class="btn ghost" id="menu" type="button">Main menu</button></div></div>';
   hideHUD();
   { const args=[headline,sub,win]; $('estats').onclick=()=>showFightStats(()=>showEnd(...args)); }
   if(gm) $('cont').onclick=()=>{ audioInit(); showNight(); };
   else if(car||stor) $('cont').onclick=()=>{ audioInit(); if(stor) showStory(game.note); else if(car2) showCareer(game.note); else showHub(); };
   else { $('again').onclick=()=>{ audioInit(); newFight(); }; $('other').onclick=()=>{ audioInit(); QF.p=null; showQuick(); }; }
+  if($('eretry')) $('eretry').onclick=()=>{ audioInit(); storyUndoLast(); ov.hidden=true; ctl.hidden=false; newFight(); };
   $('menu').onclick=()=>{ audioInit(); toMenu(); };
 }
 const cap1=s=>s.charAt(0)+s.slice(1).toLowerCase();
@@ -5712,10 +5764,37 @@ function showConfirmNew(){
   $('no').onclick=()=>showMenu();
 }
 
+/* ----- the knockout cutscene: a clean KO in a story fight plays out on its own for a few seconds -----
+   The camera pushes in on the man on the canvas. The winner walks to his head, kneels over him and lands
+   three more punches, and the referee has to come in. Only then does the fight go to the result. */
+function koCinStart(){
+  game.koCin=null; const m=game.match||{};
+  if(m.mode!=='story') return;
+  const loser=P.final?P:E.final?E:null, winner=loser&&loser.opp;
+  if(!loser||!winner||!loser.koStand||loser.tko||loser.subm) return;            // clean standing knockouts only
+  if(winner.state==='down'||winner.gpos||winner.tdDrive) return;
+  const boss1=!!(m.boss&&!m.boss2), key=boss1?(m.koKey||game.lastKOKey):game.lastKOKey;
+  const label=boss1?(m.koLabel||'KNOCKOUT'):((S[key]&&S[key].label)||'KNOCKOUT');
+  game.koCin={t:0,loser,winner,key,label,boss1,hits:0,last:0,down:0,done:0};
+  game.endT=8; winner.gnpOn=true;
+  ctl.hidden=true; pauseBtn.hidden=true; viewBtn.hidden=true; muteBtn.hidden=true;
+}
+function koCinTick(raw){
+  const K=game.koCin, w=K.winner, l=K.loser; if(!w||!l) return;
+  K.t+=raw; w.gnpOn=true;
+  if(!K.down&&(w.gnp>.45||K.t>2.2)) K.down=1;
+  if(K.down&&K.hits<3&&w.state==='idle'&&w.recover<=0&&K.t-(K.last||0)>.18){
+    w.gnpT=Math.min(w.gnpT||0,game.t-.6);                                        // no ground-punch cooldown inside the cutscene
+    if(startStrike(w,['gnpR','gnpL','gnpE'][K.hits])){ K.last=K.t; K.hits++; }
+  }
+  if(K.hits>=3&&K.t-K.last>1.0) K.done=1;
+  if(K.done||K.t>7.6) game.endT=0;
+}
+
 function step(raw){
   game.t+=raw; game.shake*=Math.exp(-raw*9); game.zoomK*=Math.exp(-raw*5); game.energy*=Math.exp(-raw*.5);
   if(game.hitstop>0){ game.hitstop-=raw; return; }
-  game.slow=game.state==='koEnd'?lerp(game.slow,.25,.2):lerp(game.slow,1,1-Math.exp(-raw*2.5));
+  game.slow=game.state==='koEnd'?lerp(game.slow,game.koCin?(game.koCin.t<.45?.3:.9):.25,.2):lerp(game.slow,1,1-Math.exp(-raw*2.5));
   const dt=raw*game.slow*SPEEDS[gspeed].k, t=game.t;
   readInput();
   simulate(dt,t,game.state==='fight'); camYaw(dt);
@@ -5733,14 +5812,17 @@ function step(raw){
       if(game.time>10&&game.time-gstep<=10) comm.ev('ten');
       if(game.time>30&&game.time-gstep<=30) comm.ev('thirty');
       game.time-=gstep; trackRound(dt);
-      if(P.final||E.final){ game.state='koEnd'; game.endT=4.6; }
+      if(P.final||E.final){ game.state='koEnd'; game.endT=4.6; koCinStart(); }
       else if(game.time<=0){ game.time=0; endRound(); }
       break;
     case 'roundEnd':
       game.endT-=raw;
       if(game.endT<=0){ if(game.round<game.rounds){ game.state='break'; showBreak(); } else beginDecision(); }
       break;
-    case 'koEnd': game.endT-=raw; if(game.endT<=0){ if(showOn){ startRes('ko'); game.state='koScene'; } else finishKO(); } break;
+    case 'koEnd':
+      game.endT-=raw; if(game.koCin) koCinTick(raw);
+      if(game.endT<=0){ const kc=game.koCin; game.koCin=null; if(kc){ P.gnpOn=false; E.gnpOn=false; } if(showOn){ startRes('ko'); game.state='koScene'; } else finishKO(); }
+      break;
     case 'koScene': resTick(raw); if(game.res&&game.res.end!=null&&game.res.T>=game.res.end) finishKO(); break;
     case 'walkout': case 'announce': showTick(raw); break;
     case 'decisionScene': resTick(raw); if(game.res&&game.res.end!=null&&game.res.T>=game.res.end) decision(); break;
@@ -5771,7 +5853,7 @@ function frame(now){
 applySize(); makeFighters(); showMenu();
 if(!gl){ ov.innerHTML='<div class="card narrow"><h2>No 3D graphics</h2><p>This browser did not provide WebGL, so the fight cannot be drawn. Try Chrome or Safari.</p></div>'; }
 else requestAnimationFrame(frame);
-if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get STORY(){return STORY;},showStory,startMission,msTick,MSP,get MS(){return MS;},storyMission,storyResult,storyMatch,storyPick,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,comm,say};
+if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get STORY(){return STORY;},showStory,startMission,msTick,MSP,get MS(){return MS;},storyMission,storyResult,storyMatch,storyPick,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,comm,say,resolveHit,startStrike};
 
 /* ---------- grappling help: shown once the first time each thing happens, and any time from the pause menu ---------- */
 let TIPS={}; try{ TIPS=JSON.parse(localStorage.getItem('ringcraft.tips')||'{}')||{}; }catch(e){}
