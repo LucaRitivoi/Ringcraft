@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.12 · 14 Dec 2026';
+const VER='v1.13 · 15 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -4529,7 +4529,7 @@ const SCH=[
   afterL:[['','Pavlov was sharper than the tape said. You learn that the hard way, in front of three hundred people.'],['CLAVICULAR','You fight like a man with a house payment. That part was right.']]},
  {t:'Two thousand dollars',where:'Vernon Street · night',sc:{bg:'room',o:'nora'},
   lines:[['','The purse is two thousand dollars, and the whole street knows it before you reach the corner.'],['NORA','Shoes first. You promised. Then the gym, then whatever is left for the roof.'],['CLAVICULAR','The rent is due Wednesday. If it is late, the landlord takes the ring and we train in the car park.'],['','A car slows beside you. The window comes down.'],['WARD','I was in the hall on Saturday. You drop your left hand when you step in. Fix it before somebody good sees it.'],['WARD','Cassius Ward. You will hear that name again, and not from me.']],
-  mission:{look:'street',x0:-24,a:-27,b:29,time:90,brief:'Walk the money down the street: the shoe shop, then the gym, then home.',fail:'You get home late with the money still in your pocket, and the shop is shut.',win:'Shoes, the rent, and the last of it under the mattress.',goals:[{x:-10,label:'Shoe shop',npc:'nora'},{x:8,label:'The gym',npc:'clav'},{x:24,label:'Home'}]},
+  mission:{look:'street',x0:-104,a:-112,b:116,time:150,brief:'Walk the money down the street: shoes for Nora, the bus stop, the gym, the launderette, then home with a heavy bag.',fail:'You get home late with the money still in your pocket, and the shop is shut.',win:'Shoes, the rent, and the last of it under the mattress.',goals:[{x:-86,label:'Shoe shop',npc:'nora'},{x:-70,label:'Bus stop',wait:15},{x:-42,label:'The gym',npc:'clav',carry:{label:'the heavy bag'}},{x:14,label:'The launderette',wait:12},{x:78,label:'Home'}]},
   choice:{q:'The last of the money',opts:[{t:'Give it to the gym',fans:4,flag:'rent'},{t:'New gear for the camp',camp:'striking'}]}},
  {t:'The Proving Ground',where:'Cable show · half-full arena',sc:{bg:'hall',o:'black'},
   lines:[['BLACK','I am Dana Black. I run this promotion, and I do not sign men I have not watched.'],['BLACK','Win tonight and we sign you. Finish him and we sign you faster.'],['RUTH','They will hand you a paper when you are happy and tired. Read it out loud to Clavicular.'],['CLAVICULAR','Finish him in the first round. That is the whole deal.']],
@@ -4538,7 +4538,7 @@ const SCH=[
   after:[['','Signed. Clavicular reads the paper later and says only: Five fights. Fine. We will be careful.']]},
  {t:'The weigh-in',where:'Casino ballroom · the day before',sc:{bg:'hall',o:'ward'},
   lines:[['BLACK','On the scale you say your real weight, and you do not smile at him. He feeds on it.'],['','The lobby is full of cameras and the air is too warm.'],['WARD','Six and nothing, and tomorrow I make it seven. Ask anybody in this room.'],['CLAVICULAR','He is two kilos heavier than the poster says. Do not let him lean on you at the face off.']],
-  mission:{look:'street',x0:-24,a:-27,b:30,time:85,brief:'Get through the lobby, make the weight, then stand still for the photographers.',fail:'You are late to the scale. Dana Black signs the poster anyway, but he is not smiling.',win:'On weight, and the cameras got what they came for.',goals:[{x:-14,label:'The lobby',npc:'black'},{x:3,label:'The scale'},{x:21,label:'The face off',npc:'ward'}]},
+  mission:{look:'street',x0:-100,a:-108,b:114,time:150,brief:'Carry the kit bag to the lobby, wait your turn in the queue, make the weight, then stand still for the photographers.',fail:'You are late to the scale. Dana Black signs the poster anyway, but he is not smiling.',win:'On weight, and the cameras got what they came for.',goals:[{x:-84,label:'The kit bag',carry:{label:'the kit bag'}},{x:-50,label:'The lobby',npc:'black'},{x:-34,label:'The queue',wait:16},{x:-6,label:'The scale',drop:true},{x:44,label:'The cameras',wait:12},{x:86,label:'The face off',npc:'ward'}]},
   choice:{q:'Nose to nose',opts:[{t:'Stand still and say nothing',flag:'quiet'},{t:'Put your forehead on his',fans:10}]}},
  {t:'Iron Circuit',where:'Casino ballroom · first main event',sc:{bg:'hall',o:'ward'},
   lines:[['WARD','{REC} and nobody outside this room knows your name. I have been calling it out for a year.'],['CLAVICULAR','He is loud because he is good. Do not let him make it a street fight.'],['WARD','Six and nothing. Look it up. Then look at who you beat.']],
@@ -4553,10 +4553,10 @@ const SCH=[
   afterL:[['CLAVICULAR','First loss. Same as after your first win: now we know.']]},
  {t:'The gym on Vernon Street',where:'Camp · no fight this week',sc:{bg:'gym',o:'clav'},
   lines:[['CLAVICULAR','The roof leaks over the ring. I put a bucket there in 1998 and I have not moved it since.'],['CLAVICULAR','Run the hill, hit the bag, then come back and tell me you are ready.'],['NORA','I am doing the books now. Four hundred short this month, and the water bill comes on Friday.'],['','Outside the window a bus goes by and the whole ring shakes. You would not train anywhere else.']],
-  mission:{look:'street',x0:-22,a:-25,b:29,time:85,brief:'Run the hill, work the bag, then get to the shop before it shuts.',fail:'The shop is shut, and Nora pays the water bill out of the food money.',win:'Legs, lungs, and a bag of rice for the week.',goals:[{x:-15,label:'The hill'},{x:0,label:'The bag',npc:'clav'},{x:19,label:'The shop',npc:'nora'}]}},
+  mission:{look:'street',x0:-104,a:-112,b:112,time:150,brief:'Run the hill, carry the two water cans from the bag to the shop, wait for the lights, then rest at the bus stop and get home.',fail:'The shop is shut, and Nora pays the water bill out of the food money.',win:'Legs, lungs, and a bag of rice for the week.',goals:[{x:-88,label:'The hill'},{x:-60,label:'The bag',npc:'clav',carry:{label:'the water cans'}},{x:-24,label:'The crossing',wait:14},{x:18,label:'The shop',npc:'nora',drop:true},{x:52,label:'The bus stop',wait:12},{x:96,label:'Home'}]}},
  {t:'The door',where:'The Blue Room · Friday night',sc:{bg:'hall',o:'dee'},
   lines:[['DEE','You stand here and you do not hit anybody. If there is trouble, you talk, then you call me.'],['','Forty dollars a night, cash, and the room is warm. The gym rent is due on Wednesday.'],['VIN','You are the fighter. My cousin says you are the fighter.'],['','Two in the morning. One man will not leave, and he is bigger than you and he is crying.']],
-  mission:{look:'club',x0:-22,a:-26,b:28,time:85,brief:'Work the floor: the door, the bar, then the alley at two in the morning.',fail:'You find him at three, asleep behind the bins, and Dee takes the forty back.',win:'The club closes clean, and Dee puts the money in your hand.',goals:[{x:-15,label:'The door',npc:'dee'},{x:-2,label:'The bar'},{x:19,label:'The alley',npc:'vin'}]},
+  mission:{look:'club',x0:-106,a:-114,b:114,time:150,brief:'Wait for Dee to open the door, carry the crate from the bar to the storeroom, wait out the man in the toilets, then clear the alley.',fail:'You find him at three, asleep behind the bins, and Dee takes the forty back.',win:'The club closes clean, and Dee puts the money in your hand.',goals:[{x:-90,label:'The door',npc:'dee',wait:12},{x:-64,label:'The bar',carry:{label:'the crate'}},{x:-12,label:'The storeroom',drop:true},{x:44,label:'The toilets',wait:16},{x:104,label:'The alley',npc:'vin'}]},
   choice:{q:'The man in the alley',opts:[{t:'Walk him out to a taxi',fans:6},{t:'Leave him behind the bins',flag:'rough'}]}},
  {t:'The call',where:'Dana Black office',sc:{bg:'office',o:'black'},
   lines:[['BLACK','One more win and I can make the call. Bendor needs an opponent in six weeks, and I need a name to give him.'],['CLAVICULAR','The man in front of you is Moala. A kicker with thirteen wins and no fear of big men.'],['CLAVICULAR','Win that one, and the champion is next. Not before.'],['NORA','If you say no, do we lose the house?'],['RUTH','Do not tell me you are doing this for us. I worked nights my whole life. I did not need a belt.']],
@@ -4569,11 +4569,11 @@ const SCH=[
   after:[['','The lights. The ceiling. A voice you cannot hear.'],['','Hospital. Medical suspension. A text from Dana Black: we will talk when you are ready.'],['NORA','I am not crying. Somebody has to be calm.'],['CLAVICULAR','You are 21. You have a whole life. That is the truth and it is also the worst thing I can say to you.']]},
  {t:'The corridor',where:'Hospital · three days later',sc:{bg:'office',o:'clav'},
   lines:[['','Three days of ceiling tiles, and somebody crying two beds down.'],['CLAVICULAR','The scan says the same thing the doctor said. The brain is fine. The rest of you is on fire.'],['','The corridor is long, and the machine is at the far end of it.'],['CLAVICULAR','Take your time. Nobody in this building is in a hurry except you.']],
-  mission:{look:'corridor',x0:-22,a:-26,b:28,time:80,brief:'Walk the corridor to the scan room. Your legs are still not right.',fail:'You have to sit down twice, and a nurse wheels you to the scan.',win:'The scan is clean, and the corridor is quieter on the way back.',goals:[{x:-14,label:'The waiting room',npc:'clav'},{x:2,label:'The scan room'},{x:19,label:'The exit'}]},
+  mission:{look:'corridor',x0:-104,a:-112,b:116,time:155,spd:2.4,brief:'Walk the corridor to the scan room. Your legs are still not right. Wait at the desk, wait for the doctor, then get to the exit.',fail:'You have to sit down twice, and a nurse wheels you to the scan.',win:'The scan is clean, and the corridor is quieter on the way back.',goals:[{x:-88,label:'The waiting room',npc:'clav'},{x:-66,label:'The desk',wait:14},{x:-20,label:'The scan room'},{x:26,label:'The doctor',wait:15},{x:88,label:'The exit',npc:'nora'}]},
   choice:{q:'The doctor asks when you want to fight again',opts:[{t:'When the body says so',flag:'patient'},{t:'Next month',wear:10,fans:3}]}},
  {t:'The night shift',where:'The Blue Room · four years on',sc:{bg:'hall',o:'dee'},
   lines:[['','Four years of doors and night buses. You know every bouncer on this street, and none of them know what you used to do.'],['DEE','Same money, same coat. You still move like a fighter. You know that?'],['','The phone rings at four in the morning. It is Nora, and she is not crying yet.'],['DEE','Go. I will close.']],
-  mission:{look:'club',x0:-22,a:-26,b:28,time:80,brief:'Get off the door, catch the last bus, and get to the hospital.',fail:'The last bus has gone, and the first one gets you there after six.',win:'You are in the corridor before the nurses change shift.',goals:[{x:-15,label:'The club',npc:'dee'},{x:-2,label:'The bus stop'},{x:19,label:'The hospital',npc:'nora'}]}},
+  mission:{look:'club',x0:-108,a:-114,b:130,time:160,brief:'Clear the bar: carry the crate of glasses to the storeroom, wait for the last bus, and get to the hospital.',fail:'The last bus has gone, and the first one gets you there after six.',win:'You are in the corridor before the nurses change shift.',goals:[{x:-92,label:'The club',npc:'dee'},{x:-68,label:'The bar',carry:{label:'the glasses crate'}},{x:20,label:'The storeroom',drop:true},{x:64,label:'The bus stop',wait:18},{x:124,label:'The hospital',npc:'nora'}]}},
  {t:'The four years',where:'No fight',sc:{bg:'room',o:'ruth'},
   lines:[['','You work nights on the door of a club. The roof at the gym still leaks.'],['','Ruth has a stroke in the second year. She still asks about the record.'],['RUTH','{REC}. I say it every night in my head, like a prayer.'],['','Mum. That is a record, not a life.'],['RUTH','It is the same thing. That is why you have to go again.'],['','She dies in the spring, in her sleep, with Nora holding her hand.'],['CLAVICULAR','I will tape your hands one more time. One. Then I am too old.']],
   choice:{q:'Nora asks you a question',opts:[{t:'Come back',flag:'back'},{t:'Walk away for good',end:'walk'}]}},
@@ -4589,7 +4589,7 @@ const SCH=[
   after:[['','Ward does not gloat. He taps his glove on your chest, and the crowd understands.']]},
  {t:'The debt',where:'Vernon Street · the money for camp',sc:{bg:'gym',o:'clav'},
   lines:[['CLAVICULAR','Six weeks of camp costs more than I have. That is the whole problem, and I am too old to lie about it.'],['','The ring is still here. The roof is worse.'],['NORA','Sell the car. It is worth four hundred and we walk.'],['CLAVICULAR','A fighter with no car is a fighter with no excuses.']],
-  mission:{look:'street',x0:-22,a:-25,b:29,time:85,brief:'The car is at the garage. The money is at the bank. The camp is at the gym.',fail:'The garage is shut, and you walk home past a car you cannot sell.',win:'Four hundred and twenty for the car, and six weeks paid for.',goals:[{x:-15,label:'The garage'},{x:2,label:'The bank',npc:'nora'},{x:19,label:'The gym',npc:'clav'}]},
+  mission:{look:'street',x0:-104,a:-112,b:118,time:155,brief:'Sell the car, wait your turn at the bank, carry the food box from the market, wait for the lights, then get it to the gym.',fail:'The garage is shut, and you walk home past a car you cannot sell.',win:'Four hundred and twenty for the car, and six weeks paid for.',goals:[{x:-88,label:'The garage'},{x:-56,label:'The bank',npc:'nora',wait:14},{x:12,label:'The market',carry:{label:'the food box'}},{x:48,label:'The crossing',wait:12},{x:104,label:'The gym',npc:'clav',drop:true}]},
   choice:{q:'The car',opts:[{t:'Sell it and walk',flag:'sold'},{t:'Keep it and sleep in it',flag:'keep'}]}},
  {t:'The shortcut',where:'Dana Black office, again',sc:{bg:'office',o:'black'},
   lines:[['BLACK','Kozak is hurt and he will not say it. Three weeks. Win, and Bendor is next. Lose, and I have no use for you.'],['CLAVICULAR','Three weeks is not a camp. It is a prayer.']],
@@ -4601,7 +4601,7 @@ const SCH=[
   choice:{q:'The injection',opts:[{t:'Take it',flag:'needle'},{t:'Refuse it',wear:6}]}},
  {t:'The last walk',where:'The hotel to the arena',sc:{bg:'hall',o:'bendor'},
   lines:[['','The hotel is eleven minutes from the arena. Clavicular wants the bus. You want the walk.'],['CLAVICULAR','Eleven minutes of cold air. Fine. But you do not stop for anybody.'],['','Fans have been at the doors since the morning. Some of them have your name on a shirt.'],['BENDOR','I did the same walk, nine years ago. Do not let them hurry you.']],
-  mission:{look:'street',x0:-24,a:-27,b:30,time:95,brief:'Walk the last eleven minutes: the hotel door, then the fans, then the arena door.',fail:'You reach the dressing room late, and Clavicular does not say a word.',win:'You get there on time with a shirt in your bag and your hands warm.',goals:[{x:-15,label:'The hotel door',npc:'clav'},{x:2,label:'The fans'},{x:21,label:'The arena door',npc:'nora'}]}},
+  mission:{look:'street',x0:-106,a:-112,b:112,time:155,brief:'Walk the last eleven minutes: wait at the crossing, stop for the fans, wait on the arena steps, then get to the arena door.',fail:'You reach the dressing room late, and Clavicular does not say a word.',win:'You get there on time with a shirt in your bag and your hands warm.',goals:[{x:-90,label:'The hotel door',npc:'clav'},{x:-66,label:'The crossing',wait:14},{x:-8,label:'The fans',wait:16},{x:44,label:'The arena steps',wait:12},{x:96,label:'The arena door',npc:'nora'}]}},
  {t:'Daniel Bendor',where:'Title fight · 5 rounds',sc:{bg:'hall',o:'bendor'},
   lines:[['','Clavicular is last out, limping. Nora is in the front row with her scarf.'],['','Four years and four defences. Bendor is 71 and 0, and he is still the best man alive.'],['BENDOR','You earned this one. I did not give you the first one.'],['CLAVICULAR','One round at a time. That is all any fight has ever been.']],
   fight:{id:'bendor',rec:[71,0],rounds:5,title:1,boss2:1},
@@ -4752,15 +4752,18 @@ addEventListener('pointerdown',e=>{ if(game.state==='sc'&&ov.hidden&&!e.target.c
 addEventListener('keydown',e=>{ if(game.state==='sc'&&(e.code==='Space'||e.code==='Enter')){ e.preventDefault(); scNext(); } });
 
 /* ---------- STORY JOBS: the chapters that are not fights ----------
-   A short side view walk through a city street, a night club or a hospital corridor. Hold the left or the right half
-   of the screen (or A and D) and reach each marker before the clock runs out. A job cannot hurt the fighter: if you are
-   too slow, the story goes on without the reward. */
+   A side view walk through a city street, a night club or a hospital corridor. Hold the left or the right half
+   of the screen (or A and D) and reach each marker before the clock runs out. A job is more than walking:
+   a marker can ask you to STAND STILL and wait (a man leaves, a bus comes), or to CARRY something, which
+   makes the walk slower; a marker with drop lets it go. A job cannot hurt the fighter: if you are too slow,
+   the story goes on without the reward. */
 let MS=null;
 const MSPTR=new Map(), MSP={l:false,r:false};
+const MS_SPD=3.2, MS_CARRY=1.9;
 const MS_R=(i,s)=>{ const v=Math.sin((i+1)*12.9898+s*78.233)*43758.5453; return v-Math.floor(v); };
 function startMission(spec,done){
-  MS={spec,x:spec.x0,a:spec.a,b:spec.b,vx:0,walk:0,spd:0,face:1,t:0,i:0,rt:0,phase:'play',flash:0,g:mkRig(),
-    goals:(spec.goals||[]).map(q=>({x:q.x,label:q.label,npc:q.npc||null})),chase:spec.chase?{x:spec.x0+2.4,spd:spec.chase.spd||2.9}:null,done};
+  MS={spec,x:spec.x0,a:spec.a,b:spec.b,vx:0,walk:0,spd:0,face:1,t:0,i:0,rt:0,wt:0,carry:null,phase:'play',flash:0,g:mkRig(),
+    goals:(spec.goals||[]).map(q=>({x:q.x,label:q.label,npc:q.npc||null,wait:q.wait||0,carry:q.carry||null,drop:!!q.drop})),chase:spec.chase?{x:spec.x0+2.4,spd:spec.chase.spd||2.9}:null,done};
   MSPTR.clear(); MSP.l=false; MSP.r=false;
   game.state='ms'; ov.hidden=true; ctl.hidden=true; pauseBtn.hidden=true; viewBtn.hidden=true; muteBtn.hidden=true;
   scCastYou(); audioInit(); try{ sfx.react('pop',.15); }catch(e){}
@@ -4782,7 +4785,8 @@ function msTick(raw){
   MS.t+=raw; MS.flash=Math.max(0,MS.flash-raw*2);
   if(S.time&&MS.t>=S.time){ MS.t=S.time; return msEnd(false); }
   let mv=0; if(kb.l||MSP.l) mv--; if(kb.r||MSP.r) mv++;
-  MS.vx=lerp(MS.vx,mv*3.6,1-Math.exp(-raw*14));
+  const spd=MS.carry?MS.carry.spd:(S.spd||MS_SPD);                   // a carried load, or bad legs in the hospital, make the walk slower
+  MS.vx=lerp(MS.vx,mv*spd,1-Math.exp(-raw*14));
   MS.x=clamp(MS.x+MS.vx*raw,MS.a,MS.b);
   if(Math.abs(MS.vx)>.5){ MS.walk+=Math.abs(MS.vx)*raw*2.4; MS.face=MS.vx>0?1:-1; MS.spd=lerp(MS.spd,1,1-Math.exp(-raw*10)); }
   else MS.spd=lerp(MS.spd,0,1-Math.exp(-raw*10));
@@ -4791,12 +4795,19 @@ function msTick(raw){
     c.x=clamp(c.x+away*(near?c.spd:.3)*raw,MS.a-.8,MS.b+.8);
     if(Math.abs(c.x-MS.x)<.75) return msEnd(true);
   } else {
-    const g0=MS.goals[MS.i];
-    if(g0&&Math.abs(MS.x-g0.x)<.62){ MS.i++; MS.flash=1; try{ sfx.react('pop',.18); }catch(e){}
-      if(MS.i>=MS.goals.length) return msEnd(true); }
+    const g0=MS.goals[MS.i]; if(!g0) return;
+    const inM=Math.abs(MS.x-g0.x)<.62;
+    if(g0.wait){ if(!inM){ MS.wt=0; return; } if(mv) return; MS.wt+=raw; if(MS.wt<g0.wait) return; }   // stand still until it is done
+    else if(!inM) return;
+    MS.wt=0; MS.i++; MS.flash=1; try{ sfx.react('pop',.18); }catch(e){}
+    if(g0.carry) MS.carry={spd:g0.carry.spd||MS_CARRY,label:g0.carry.label||'the load'};
+    if(g0.drop) MS.carry=null;
+    if(MS.i>=MS.goals.length) return msEnd(true);
   }
 }
-/* the three places a job can happen: a street at night, a club, a hospital corridor */
+/* the three places a job can happen: a street at night, a club, a hospital corridor.
+   The layers are placed around the camera, so a long street stays painted all the way to the end. */
+const msI0=(camX,sp,f)=>Math.floor((camX-PW*.5/(cam.S*f)-6)/sp), msI1=(camX,sp,f)=>Math.ceil((camX+PW*.5/(cam.S*f)+6)/sp);
 function msBack(S,camX,gy){
   const g=PX, w=PW, h=PH, look=S.look||'street';
   const px=(x,f)=>Math.round(w/2+(x-camX)*cam.S*f);
@@ -4807,9 +4818,9 @@ function msBack(S,camX,gy){
     for(let i=0;i<52;i++){ g.fillStyle=i%7?'#1d2f52':'#7593c0'; g.fillRect((i*97)%w,(i*53)%Math.max(1,Math.floor(gy*.52)),1,1); }
     g.fillStyle='rgba(232,238,248,.12)'; g.beginPath(); g.arc(w*.8,gy*.2,11,0,6.283); g.fill();
     g.fillStyle='#e8eef8'; g.beginPath(); g.arc(w*.8,gy*.2,5,0,6.283); g.fill();
-    for(let i=-4;i<44;i++){ const bx=px(i*9,.34), bh=Math.round(gy*(.26+.24*MS_R(i,1))), bw=Math.round(9*cam.S*.34)+6;
+    for(let i=msI0(camX,9,.34),ie=msI1(camX,9,.34);i<=ie;i++){ const bx=px(i*9,.34), bh=Math.round(gy*(.26+.24*MS_R(i,1))), bw=Math.round(9*cam.S*.34)+6;
       if(bx>w||bx+bw<0) continue; g.fillStyle='#0f192c'; g.fillRect(bx,gy-bh,bw,bh); }
-    for(let i=-3;i<28;i++){ const bx=px(i*8,.92), bw=Math.round(8*cam.S*.92), hgt=Math.round(gy*(.4+.32*MS_R(i,3))), by=gy-hgt;
+    for(let i=msI0(camX,8,.92),ie=msI1(camX,8,.92);i<=ie;i++){ const bx=px(i*8,.92), bw=Math.round(8*cam.S*.92), hgt=Math.round(gy*(.4+.32*MS_R(i,3))), by=gy-hgt;
       if(bx>w||bx+bw<0) continue;
       g.fillStyle=MS_R(i,5)>.5?'#151f34':'#121a2c'; g.fillRect(bx,by,bw,hgt);
       g.fillStyle='#0a1220'; g.fillRect(bx+Math.round(bw*.44),gy-18,11,18);
@@ -4821,29 +4832,29 @@ function msBack(S,camX,gy){
     g.fillStyle='#1b2437'; g.fillRect(0,gy,w,h-gy);
     g.fillStyle='#2a3a58'; g.fillRect(0,gy,w,2);
     g.fillStyle='#0d1422'; g.fillRect(0,gy+11,w,h-gy-11);
-    for(let i=-4;i<44;i++){ const dx=px(i*5,.92); if(dx<-20||dx>w+20) continue; g.fillStyle='#243350'; g.fillRect(dx,gy+Math.round((h-gy)*.55),Math.round(cam.S*.6),2); }
-    for(let i=-2;i<26;i++){ const lx=px(i*10,.92); if(lx<-14||lx>w+14) continue;
+    for(let i=msI0(camX,5,.92),ie=msI1(camX,5,.92);i<=ie;i++){ const dx=px(i*5,.92); if(dx<-20||dx>w+20) continue; g.fillStyle='#243350'; g.fillRect(dx,gy+Math.round((h-gy)*.55),Math.round(cam.S*.6),2); }
+    for(let i=msI0(camX,10,.92),ie=msI1(camX,10,.92);i<=ie;i++){ const lx=px(i*10,.92); if(lx<-14||lx>w+14) continue;
       g.fillStyle='#20304b'; g.fillRect(lx,gy-Math.round(cam.S*2.5),2,Math.round(cam.S*2.5));
       g.fillStyle='rgba(255,214,140,.18)'; g.beginPath(); g.arc(lx+1,gy-Math.round(cam.S*2.5),Math.round(cam.S*.5),0,6.283); g.fill();
       g.fillStyle='#ffe0a0'; g.fillRect(lx-2,gy-Math.round(cam.S*2.6),6,3); }
   } else if(look==='club'){
     g.fillStyle='#0b0a14'; g.fillRect(0,0,w,gy);
     g.fillStyle='#1a1024'; g.fillRect(0,0,w,Math.round(gy*.5));
-    for(let i=-2;i<22;i++){ const bx=px(i*7,.7), bw=Math.round(7*cam.S*.7);
+    for(let i=msI0(camX,7,.7),ie=msI1(camX,7,.7);i<=ie;i++){ const bx=px(i*7,.7), bw=Math.round(7*cam.S*.7);
       g.fillStyle=i%2?'#241029':'#1b0d22'; g.fillRect(bx,0,bw,gy); }
     g.fillStyle='rgba(255,70,150,.5)'; g.fillRect(Math.round(w*.1),Math.round(gy*.18),Math.round(w*.22),3);
     g.fillStyle='rgba(90,200,255,.5)'; g.fillRect(Math.round(w*.6),Math.round(gy*.3),Math.round(w*.16),3);
     for(let i=0;i<40;i++){ const x=(i*61)%w, y=Math.round(gy*.1+(i*37)%Math.floor(gy*.45)); g.fillStyle=i%3?'rgba(120,90,200,.35)':'rgba(255,120,180,.5)'; g.fillRect(x,y,2,2); }
     g.fillStyle='#120d18'; g.fillRect(0,gy,w,h-gy);
     g.fillStyle='#241a2c'; g.fillRect(0,gy,w,2);
-    for(let i=-2;i<22;i++){ const x=px(i*5,.9); if(x<-20||x>w+20) continue; g.fillStyle='rgba(120,60,160,.25)'; g.fillRect(x,gy+3,Math.round(cam.S*.6),1); }
+    for(let i=msI0(camX,5,.9),ie=msI1(camX,5,.9);i<=ie;i++){ const x=px(i*5,.9); if(x<-20||x>w+20) continue; g.fillStyle='rgba(120,60,160,.25)'; g.fillRect(x,gy+3,Math.round(cam.S*.6),1); }
   } else {
     g.fillStyle='#1a2130'; g.fillRect(0,0,w,h);
     g.fillStyle='#2b3548'; g.fillRect(0,0,w,Math.round(gy*.72));
     g.fillStyle='#202a3c'; g.fillRect(0,Math.round(gy*.72),w,Math.round(gy*.28));
-    for(let i=-2;i<24;i++){ const x=px(i*6,.85), bw=Math.round(6*cam.S*.85); if(x>w||x+bw<0) continue;
+    for(let i=msI0(camX,6,.85),ie=msI1(camX,6,.85);i<=ie;i++){ const x=px(i*6,.85), bw=Math.round(6*cam.S*.85); if(x>w||x+bw<0) continue;
       g.fillStyle='#33405a'; g.fillRect(x,Math.round(gy*.2),bw,Math.round(gy*.5)); g.fillStyle='#8fb0d8'; g.fillRect(x+3,Math.round(gy*.24),bw-6,3); }
-    for(let i=-2;i<24;i++){ const x=px(i*9,.85); if(x<-10||x>w+10) continue;
+    for(let i=msI0(camX,9,.85),ie=msI1(camX,9,.85);i<=ie;i++){ const x=px(i*9,.85); if(x<-10||x>w+10) continue;
       g.fillStyle='#101828'; g.fillRect(x,gy-Math.round(cam.S*1.35),Math.round(cam.S*.55),Math.round(cam.S*1.35)); }
     for(let i=0;i<8;i++){ g.fillStyle='#e8f0ff'; g.fillRect(Math.round(w*(.06+i*.13)),Math.round(gy*.1),Math.round(w*.05),2); g.fillStyle='rgba(200,225,255,.07)'; g.fillRect(Math.round(w*(.05+i*.13)),Math.round(gy*.1),Math.round(w*.07),Math.round(gy*.22)); }
     g.fillStyle='#141d2e'; g.fillRect(0,gy,w,h-gy);
@@ -4875,8 +4886,12 @@ function drawMission(){
     drawPerson({x:q.x+.5,z:-.12,yaw:Math.PI,walk:0,spd:0,nod:0,crouch:0,arms:null,g:q.g},'SC'+q.npc.toUpperCase()); });
   MS.goals.forEach((q,i)=>mark(q.x,q.label,i===MS.i));
   const sw=Math.sin(MS.walk)*.17, fx=MS.face>0?1:-1;
-  drawPerson({x:MS.x,z:0,yaw:MS.face>0?0:Math.PI,walk:MS.walk,spd:MS.spd,nod:0,crouch:0,
-    arms:{L:{x:MS.x+fx*(.05+sw*MS.spd),y:.92,z:-.2},R:{x:MS.x+fx*(.05-sw*MS.spd),y:.92,z:.2}},g:MS.g},'SCYOU');
+  const arms=MS.carry?{L:{x:MS.x+fx*.17,y:.9,z:-.15},R:{x:MS.x+fx*.17,y:.9,z:.15}}      // a carried load: both arms hold it in front
+    :{L:{x:MS.x+fx*(.05+sw*MS.spd),y:.92,z:-.2},R:{x:MS.x+fx*(.05-sw*MS.spd),y:.92,z:.2}};
+  drawPerson({x:MS.x,z:0,yaw:MS.face>0?0:Math.PI,walk:MS.walk,spd:MS.spd,nod:0,crouch:0,arms,g:MS.g},'SCYOU');
+  if(MS.carry){ const bp=proj({x:MS.x+fx*.25,y:.8,z:0},{}), bw=Math.round(cam.S*.34), bh2=Math.round(cam.S*.3);
+    g.fillStyle='#8a6a3c'; g.fillRect(Math.round(bp.x)-bw/2,Math.round(bp.y)-bh2/2,bw,bh2);
+    g.fillStyle='#b98b4e'; g.fillRect(Math.round(bp.x)-bw/2,Math.round(bp.y)-bh2/2,bw,Math.max(2,Math.round(cam.S*.06))); }
   const cur=MS.chase?{x:MS.chase.x}:MS.goals[MS.i];
   if(cur&&MS.phase==='play'){ const p=proj({x:cur.x,y:0,z:0},{});
     if(p.x<inset+6) ptxt('<',inset+4,gy-34,9,'#ffc23d','left'); else if(p.x>w-inset-6) ptxt('>',w-inset-4,gy-34,9,'#ffc23d','right'); }
@@ -4884,12 +4899,17 @@ function drawMission(){
   ptxt(String(S.title||'The job').toUpperCase(),inset+2,13,5,'#ffc23d','left');
   const left=Math.max(0,Math.ceil(S.time-MS.t)), mn=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
   ptxt(mn,portrait?inset+2:w-8,portrait?22:13,6,left<10?'#ff6b5a':'#f2f4f8',portrait?'left':'right');
-  const bh=26, by=h-bh-8;
+  const bh=28, by=h-bh-8, g0=MS.chase?null:MS.goals[MS.i], inG=!!g0&&Math.abs(MS.x-g0.x)<.62;
+  const waiting=!!g0&&g0.wait>0&&inG&&MS.phase==='play';
   g.fillStyle='rgba(6,9,30,.9)'; g.fillRect(inset,by,w-inset*2,bh); g.fillStyle='#ffc23d'; g.fillRect(inset,by,3,bh);
-  const ob=MS.chase?'CATCH HIM':(MS.goals[MS.i]?'GO TO '+String(MS.goals[MS.i].label).toUpperCase():'DONE');
-  ptxt(ob,inset+8,by+10,5,'#ffc23d','left');
-  if(!MS.chase) for(let i=0;i<MS.goals.length;i++){ g.fillStyle=i<MS.i?'#ffc23d':'rgba(255,194,61,.25)'; g.fillRect(w-inset-4-(MS.goals.length-i)*6,by+7,4,4); }
-  if(MS.t<7&&MS.phase==='play') ptxt(S.hint||(portrait?'Hold a side to walk':'Hold the left or the right side of the screen to walk'),w/2,by+bh-6,4,'#93a3b3','center',.9);
+  const ob=MS.chase?'CATCH HIM':(g0?(waiting?'STAND STILL '+Math.max(0,Math.ceil(g0.wait-MS.wt))+'s':'GO TO '+String(g0.label).toUpperCase()):'DONE');
+  ptxt(ob,inset+8,by+11,5,'#ffc23d','left');
+  if(waiting){ const bw=w-inset*2-16, p=clamp(MS.wt/g0.wait,0,1);
+    g.fillStyle='rgba(255,194,61,.22)'; g.fillRect(inset+8,by+17,bw,3);
+    g.fillStyle='#ffc23d'; g.fillRect(inset+8,by+17,Math.round(bw*p),3); }
+  else if(!MS.chase) for(let i=0;i<MS.goals.length;i++){ g.fillStyle=i<MS.i?'#ffc23d':'rgba(255,194,61,.25)'; g.fillRect((portrait?w-36:w-inset-4)-(MS.goals.length-i)*6,by+8,4,4); }
+  if(MS.carry&&!waiting) ptxt('CARRYING '+String(MS.carry.label).toUpperCase()+' · SLOWER',portrait?inset+2:w-inset,by-5,4,'#ffc23d',portrait?'left':'right',.9);
+  if(MS.t<8&&MS.phase==='play'&&!MS.carry) ptxt(S.hint||(portrait?'Hold a side to walk':'Hold the left or the right side of the screen to walk'),w/2,by-5,4,'#93a3b3','center',.9);
   if(MS.phase!=='play'){ const ok=MS.phase==='done', a=clamp(MS.rt*2.5,0,1);
     g.fillStyle='rgba(0,0,0,'+(.55*a)+')'; g.fillRect(0,0,w,h);
     ptxt(ok?'DONE':'TOO LATE',w/2,h*.42,12,ok?'#ffc23d':'#ff6b5a','center',a); }
@@ -5751,7 +5771,7 @@ function frame(now){
 applySize(); makeFighters(); showMenu();
 if(!gl){ ov.innerHTML='<div class="card narrow"><h2>No 3D graphics</h2><p>This browser did not provide WebGL, so the fight cannot be drawn. Try Chrome or Safari.</p></div>'; }
 else requestAnimationFrame(frame);
-if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get STORY(){return STORY;},showStory,startMission,msTick,get MS(){return MS;},storyMission,storyResult,storyMatch,storyPick,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,comm,say};
+if(location.hash==='#dbg') window.__rc={get view(){return viewMode;},game,get STORY(){return STORY;},showStory,startMission,msTick,MSP,get MS(){return MS;},storyMission,storyResult,storyMatch,storyPick,get P(){return P;},get E(){return E;},perf,newFight,fireStrike,stick,cam,step,render,STEP,AI,kb,S,showPadControls,showPadSetup,padStatus,pauseGame,audioInit,SB,CB,MUS,sfx,GP,GR:()=>GR,groundFlick,startSub,tipOnce,get TIPS(){return TIPS;},get CAR(){return CAR;},get gym(){return gym;},showHOF,retireToHOF,rosterSpec,ROSTER,showCareer,carResult,carOffer,cSpec,carMatch,showVersus,get VS(){return VS;},get VSJ(){return VSJ;},startGround,subHeld,DUO,NET,startTutorial,get TUT(){return TUT;},doDodge,scramble,grappleAct,KSD,KBS,comm,say};
 
 /* ---------- grappling help: shown once the first time each thing happens, and any time from the pause menu ---------- */
 let TIPS={}; try{ TIPS=JSON.parse(localStorage.getItem('ringcraft.tips')||'{}')||{}; }catch(e){}
