@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.15 · 16 Dec 2026';
+const VER='v1.16 · 16 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -2775,7 +2775,7 @@ function govern(ms){ perf.ema=perf.ema*.93+ms*.07; perf.fps=1000/perf.ema; }
 addEventListener('resize',applySize);
 
 /* ----- rig: the same joint solver the 3D version used (IK arms and legs, knockdown rotation) ----- */
-const ARM1=.43, ARM2=.37, LEG1=.44, LEG2=.44;
+const LEG1=.44, LEG2=.44;
 const UPPER_ARM=.34, ELBOW_TO_GLOVE=.37;
 const JN=['hipC','hipL','hipR','kneeL','kneeR','ankL','ankR','chest','shL','shR','elL','elR','hndL','hndR','neck','head','wrL','wrR'];
 function mkRig(){ const o={trail:[]}; for(const k of JN) o[k]={x:0,y:0,z:0}; return o; }
@@ -3053,6 +3053,8 @@ function trackLimbs(f,g){
   g.time=game.t; g.owner=f;
 }
 function buildFighter(f,g){
+  if(game.res&&(game.state==='decisionScene'||game.state==='koScene')) return resultRig(f,g);
+  g.toes=null;
   if(f.gpos&&f.gjCur){
     g.fx=f.Fx; g.fz=f.Fz; g.rot=0;
     matRig(f,g);
@@ -3063,8 +3065,7 @@ function buildFighter(f,g){
   }
   g.neck=mix3(g.chest,g.head,.32);
   if(!g.last) g.last=mkRig();
-  if(f.armOv&&(game.state==='decisionScene'||game.state==='koScene')) applyArmOv(f,g);
-  else trackLimbs(f,g);
+  trackLimbs(f,g);
 }
 function camYaw(dt){
   const ap=P.fall>.05?downPt(P,.9):P, ae=E.fall>.05?downPt(E,.9):E;
@@ -3144,7 +3145,7 @@ function faceMarks(f,hd,hr2,facing){
 // The feet follow the shins when kicking or kneeling. A planted sole rests on the floor.
 function toePoint(f,g,sd){
   const ankle=g['ank'+sd];
-  if(!f.hp) return {x:ankle.x+g.fx*.2,y:Math.max(0,ankle.y-.06),z:ankle.z+g.fz*.2};
+  if(g.toes) return g.toes[sd];
   const shin=unit3(diff3(ankle,g['knee'+sd]));
   let dir={x:g.fx,y:-.3,z:g.fz};
   if(f.strike&&f.strike.def.limb==='F'+sd&&!/knee/.test(f.strike.key)){
@@ -3167,7 +3168,8 @@ function drawFighter(f,g){
   const S=cam.drawS||cam.S, pad=Math.ceil(S*.3)+3, ox=Math.floor(mnx)-pad, oy=Math.floor(mny)-pad;
   sprBegin(Math.ceil(mxx-mnx)+pad*2,Math.ceil(mxy-mny)+pad*2);
   const P2=k=>({x:pts[k].x-ox,y:pts[k].y-oy}), r=m=>Math.max(1,m*S*(f.bulk||1)*1.3);                     // chunky retro proportions
-  const nearL=pts.shL.v<pts.shR.v, nearLeg=pts.hipL.v<pts.hipR.v;                               // which arm/leg is closer to the viewer
+  const nearL=pts.shL.v<pts.shR.v, nearLeg=pts.hipL.v<pts.hipR.v;
+  const front=g.toes&&g.fz*Math.cos(cam.yaw)-g.fx*Math.sin(cam.yaw)>.82;
   const skin=L.skin, far=.8, hurt=clamp((100-f.health)/80,0,1);
   const sk=[skin[0]*(1+.12*hurt),skin[1]*(1-.1*hurt),skin[2]*(1-.12*hurt)];
   const shirt=L.shirt||sk, pants=L.pants;
@@ -3178,17 +3180,17 @@ function drawFighter(f,g){
     sprCap(an.x,an.y+1,tdir.x-ox,tdir.y-oy,r(.035),r(.03),L.shoe||sk,tone*.95);
     if(!pants){ const sh=V2lerp(hp,kn,.5); sprCap(hp.x,hp.y,sh.x,sh.y,r(.105),r(.095),L.trunks,tone); } };       // shorts leg
   const sL=nearL?'R':'L', sN=nearL?'L':'R';
-  arm(sL,far); leg(nearLeg?'R':'L',far);
+  if(!front) arm(sL,far);
+  leg(nearLeg?'R':'L',front?1:far);
   // torso: spine capsule plus shoulder and hip bars
   const hc=P2('hipC'), ch=P2('chest'), hl=P2('hipL'), hr=P2('hipR'), sl=P2('shL'), sr=P2('shR'), nk=P2('neck'), hd=P2('head');
-  const trap=f.hp?nk:hd, slope=r(f.hp?.074:.088), shoulder=r(f.hp?.078:.098);
-  const left=f.hp&&!nearL?far:1, right=f.hp&&!nearL?1:far;
-  sprCap(hc.x,hc.y,ch.x,ch.y,r(f.hp?.12:.15),r(f.hp?.14:.135),shirt,1);
+  const left=front||nearL?1:far, right=front||!nearL?1:far;
+  sprCap(hc.x,hc.y,ch.x,ch.y,r(.12),r(.14),shirt,1);
   sprCap(sl.x,sl.y,sr.x,sr.y,r(.07),r(.07),shirt,1);
-  sprCap(trap.x,trap.y,sl.x,sl.y,r(.06),slope,shirt,left);
-  sprCap(trap.x,trap.y,sr.x,sr.y,r(.06),slope,shirt,right);
-  sprCap(sl.x,sl.y,sl.x,sl.y,shoulder,shoulder,shirt,left);
-  sprCap(sr.x,sr.y,sr.x,sr.y,shoulder,shoulder,shirt,right);
+  sprCap(nk.x,nk.y,sl.x,sl.y,r(.06),r(.074),shirt,left);
+  sprCap(nk.x,nk.y,sr.x,sr.y,r(.06),r(.074),shirt,right);
+  sprCap(sl.x,sl.y,sl.x,sl.y,r(.078),r(.078),shirt,left);
+  sprCap(sr.x,sr.y,sr.x,sr.y,r(.078),r(.078),shirt,right);
   if(L.front){ const a=V2lerp(ch,hc,.05), b=V2lerp(ch,hc,.5); sprCap(a.x,a.y,b.x,b.y,r(.055),r(.035),L.front,1.05); }
   sprCap(nk.x,nk.y,hd.x,hd.y,r(.055),r(.055),sk,.95);
   sprCap(hl.x,hl.y,hr.x,hr.y,r(.12),r(.12),pants||L.trunks,1);           // shorts waist
@@ -3200,21 +3202,27 @@ function drawFighter(f,g){
   { const bp=f.hp?f.hp.body.perm:100; if(bp<80&&S>20){ const c=rgba([150,60,56],1), n=Math.round(clamp((80-bp)/20,0,3)); for(let i=0;i<n;i++){ const q=V2lerp(hc,ch,.34+i*.14); sprPix(q.x+fw*r(.062),q.y,c); } } }
   leg(nearLeg?'L':'R',1.04);
   // head with hair, beard, eye and nose facing the opponent
-  const hr2=r(f.hp?.108:.129)/(f.bulk||1), facing=(proj({x:g.head.x+(g.fx||0),y:g.head.y,z:g.head.z+(g.fz||0)},{}).x-pts.head.x)>=0?1:-1;
+  const hr2=r(.108)/(f.bulk||1), facing=(proj({x:g.head.x+(g.fx||0),y:g.head.y,z:g.head.z+(g.fz||0)},{}).x-pts.head.x)>=0?1:-1;
   sprCap(hd.x,hd.y,hd.x,hd.y,hr2,0,sk,1.02);
   const hairC=rgba(L.hair,1), hairD=rgba(L.hair,.7), beardC=rgba(L.hair,.9);
   for(let y=Math.floor(hd.y-hr2-1);y<=hd.y+hr2+1;y++) for(let x=Math.floor(hd.x-hr2-1);x<=hd.x+hr2+1;x++){
     const dx=x+.5-hd.x, dy=y+.5-hd.y, d=Math.hypot(dx,dy); if(d>hr2) continue;
-    const back=dx*facing<-hr2*.15;
+    const back=front?Math.abs(dx)>hr2*.78:dx*facing<-hr2*.15;
     if(!L.bald&&(dy<-hr2*.28||(back&&dy<hr2*.2))) sprPix(x,y,dy<-hr2*.7?hairD:hairC);
-    else if(L.beard&&dy>hr2*.25&&dx*facing>-hr2*.5) sprPix(x,y,beardC);
+    else if(L.beard&&dy>hr2*.25&&(front||dx*facing>-hr2*.5)) sprPix(x,y,beardC);
   }
-  sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba([20,14,10],1));                   // eye
-  sprPix(hd.x+facing*(hr2-.5),hd.y+hr2*.15,rgba(sk,.75));                      // nose shadow
+  if(front){
+    for(const side of [-1,1]) sprPix(hd.x+side*hr2*.38,hd.y-hr2*.08,rgba([20,14,10],1));
+    sprPix(hd.x,hd.y+hr2*.17,rgba(sk,.75));
+  }else{
+    sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba([20,14,10],1));
+    sprPix(hd.x+facing*(hr2-.5),hd.y+hr2*.15,rgba(sk,.75));
+  }
   faceMarks(f,hd,hr2,facing);
-  if(L.mic){ const hn=P2('hndR'); sprCap(hn.x,hn.y-r(.02),hn.x,hn.y-r(.11),r(.022),r(.03),[30,30,36],1); }
   if(f.state==='down'||f.stun>0||f.wob>.5){ sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba([90,30,30],1)); }
+  if(front) arm(sL,1);
   arm(sN,1.06);
+  if(L.mic){ const hn=P2('hndR'); sprCap(hn.x,hn.y-r(.02),hn.x,hn.y-r(.11),r(.022),r(.03),[30,30,36],1); }
   sprOutline([14,12,16]);
   if(f.flash>.05){ for(let i=0;i<SPR.u32.length;i++) if(SPR.id[i]===1&&((i+((i/SPR.w)|0))&1)) SPR.u32[i]=0xffffffff; }      // hit flash: checkerboard white
   SPR.cx.putImageData(SPR.img,0,0);
@@ -3369,6 +3377,7 @@ function render(raw){
   for(const f of [P,E]){ const lie=f.fall>.05||f.gpos==='bot', c=proj(f.gpos==='bot'&&f.gjCur?mix3(f.gjCur.chest,f.gjCur.hipC,.4):lie?downPt(f,.9):f,{}); PX.fillStyle='rgba(0,0,0,.4)'; PX.beginPath(); PX.ellipse(Math.round(c.x),Math.round(c.y),cam.S*(lie?.9:.38),cam.S*(lie?.22:.12),0,0,6.283); PX.fill(); }
   // fighters, far one first
   buildFighter(P,RG[0],0); buildFighter(E,RG[1],1);
+  if(game.state==='decisionScene'||game.state==='koScene') REF.arms={R:RG[0].wrL,L:RG[1].wrR};
   const dep=o=>proj({x:o.x,y:0,z:o.z},{}).v, items=[];                                   // fighters, referee and announcer, far ones first
   if(lyingScene()) items.push({d:(dep(P)+dep(E))/2,fn:()=>drawTangle([[P,RG[0],0],[E,RG[1],1]])});
   else { items.push({d:dep(P),fn:()=>drawFighter(P,RG[0])}); items.push({d:dep(E),fn:()=>drawFighter(E,RG[1])}); }
@@ -3561,30 +3570,39 @@ function setShow(on){ showOn=on; try{ localStorage.setItem('ringcraft.show',on?'
 
 /* ----- a standing / walking person: position, facing, walk phase, crouch, and optional hand targets (world points) ----- */
 function personRig(o,g){
-  const F={x:Math.cos(o.yaw),z:Math.sin(o.yaw)}, Rt={x:-F.z,z:F.x}, w=o.walk||0, sp=o.spd||0, cr=o.crouch||0;
-  const hipY=.93-.3*cr+Math.abs(Math.sin(w))*.025*sp, lean=.05*sp+.2*cr;
-  setP(g.hipC,o.x,hipY,o.z);
-  setP(g.chest,o.x+F.x*lean,hipY+.5-.05*cr,o.z+F.z*lean);
-  const off=(n,c,k)=>setP(g[n],c.x+Rt.x*k,c.y,c.z+Rt.z*k);
-  off('shL',g.chest,-.2); off('shR',g.chest,.2); off('hipL',g.hipC,-.1); off('hipR',g.hipC,.1);
-  const nod=o.nod||0;
-  setP(g.head,g.chest.x+F.x*(.03+.05*cr+nod),g.chest.y+.27,g.chest.z+F.z*(.03+.05*cr+nod));
-  setP(g.neck,g.chest.x+(g.head.x-g.chest.x)*.18,g.chest.y+(g.head.y-g.chest.y)*.18,g.chest.z+(g.head.z-g.chest.z)*.18);
+  const F={x:Math.cos(o.yaw),y:0,z:Math.sin(o.yaw)}, R={x:-F.z,y:0,z:F.x};
+  const w=o.walk||0, sp=o.spd||0, cr=o.crouch||0, swing=Math.sin(w)*sp;
+  const breath=Math.sin(game.t*2.6+o.x)*.008;
+  // The weight shifts to the support leg. The shoulders turn against the pelvis.
+  const height=.935-.3*cr-.032*swing*swing;
+  const lean=.028+.065*sp+.35*cr;
+  g.hipC=along({x:o.x,y:height,z:o.z},R,.035*Math.cos(w)*sp);
+  g.chest=along(g.hipC,unit3(along(UP,F,lean)),.495+breath);
+  g.head=along(g.chest,unit3(along(UP,F,.12+lean+(o.nod||0)*4)),.245);
+  g.neck=mix3(g.chest,g.head,.32);
+  placeBar(g,'hip',g.hipC,unit3(along(R,F,-.16*swing)),.105);
+  placeBar(g,'sh',g.chest,unit3(along(R,F,.19*swing)),.195);
+  g.fx=F.x; g.fz=F.z; g.toes={};
   for(const sd of ['L','R']){
-    const sg=sd==='L'?-1:1, ph=w+(sd==='L'?0:Math.PI), H=g['hip'+sd];
-    const stride=Math.sin(ph)*.25*sp+(cr>.3?(sd==='L'?.18:-.12)*cr:0), lift=Math.max(0,Math.cos(ph))*.1*sp;
-    _a[0]=H.x; _a[1]=H.y; _a[2]=H.z; _b[0]=o.x+F.x*stride+Rt.x*sg*(.12+.1*cr); _b[1]=.085+lift; _b[2]=o.z+F.z*stride+Rt.z*sg*(.12+.1*cr);
-    _c[0]=F.x; _c[1]=.3; _c[2]=F.z; let r=ik3(_a,_b,LEG1,LEG2,_c); setP(g['knee'+sd],r.e[0],r.e[1],r.e[2]); setP(g['ank'+sd],r.w[0],r.w[1],r.w[2]);
-    const S=g['sh'+sd], T=o.arms&&o.arms[sd];
-    if(T){ _b[0]=T.x; _b[1]=T.y; _b[2]=T.z; }
-    else if(cr>.45){ _b[0]=g.hipC.x+F.x*.32+Rt.x*sg*.16; _b[1]=hipY-.08; _b[2]=g.hipC.z+F.z*.32+Rt.z*sg*.16; }      // hands on his knees
-    else { const sw=-Math.sin(ph)*.17*sp; _b[0]=S.x+F.x*sw+Rt.x*sg*.06; _b[1]=S.y-.6; _b[2]=S.z+F.z*sw+Rt.z*sg*.06; }
-    _a[0]=S.x; _a[1]=S.y; _a[2]=S.z; _c[0]=-F.x*.4+Rt.x*sg*.3; _c[1]=-1; _c[2]=-F.z*.4+Rt.z*sg*.3;
-    r=ik3(_a,_b,ARM1,ARM2+.02,_c); const el=g['el'+sd], wr=g['wr'+sd], hn=g['hnd'+sd];
-    setP(el,r.e[0],r.e[1],r.e[2]); setP(wr,r.w[0],r.w[1],r.w[2]);
-    const ex=wr.x-el.x, ey=wr.y-el.y, ez=wr.z-el.z, l=Math.hypot(ex,ey,ez)||1; setP(hn,wr.x+ex/l*.09,wr.y+ey/l*.09,wr.z+ez/l*.09);
+    const sg=sd==='L'?-1:1, ph=sd==='L'?w:w+Math.PI;
+    const out={x:R.x*sg,y:0,z:R.z*sg}, lift=Math.max(0,Math.cos(ph));
+    // The planted foot travels back at a constant speed relative to the hips.
+    const phase=Math.asin(Math.sin(ph))*2/Math.PI;
+    const stride=.29*sp*(lift>0?Math.sin(phase*Math.PI/2):phase)-sg*(.075*(1-sp)+.1*cr);
+    const foot=along(along({x:o.x,y:.085+.1*sp*lift*lift,z:o.z},F,stride),out,.14+.1*cr);
+    const knee=g['knee'+sd], ankle=g['ank'+sd];
+    fitLimb(g['hip'+sd],knee,ankle,foot,along(F,out,.14),false);
+    g.toes[sd]=along(along(ankle,F,.165),out,.052);
+    g.toes[sd].y=Math.max(.033,ankle.y-.055+.045*lift*sp*Math.sin(ph));
+    const shoulder=g['sh'+sd], sw=sg*swing;
+    const rest=along(along(shoulder,F,.065+.205*sw),out,.08);
+    rest.y-=.665-.045*sw*sw-.045*sw;
+    const target=o.arms&&o.arms[sd];
+    const hand=target?mix3(rest,target,target.weight??1):mix3(rest,along(knee,UP,.075),ease(clamp((cr-.3)/.35,0,1)));
+    const pole=along(along(out,F,-1.5),UP,-2);
+    fitArm(g,sd,hand,pole);
+    g['wr'+sd]=mix3(g['el'+sd],g['hnd'+sd],.78);
   }
-  g.fx=F.x; g.fz=F.z; g.rot=0;
   return g;
 }
 function drawPerson(o,id){
@@ -3599,14 +3617,23 @@ const REF={x:0,z:-2,yaw:Math.PI/2,walk:0,spd:0,crouch:0,arms:null,warnT:-9,vis:f
 const ANN={x:0,z:.6,yaw:Math.PI/2,walk:0,spd:0,crouch:0,arms:null,vis:false,nod:0};
 function awayVec(){ return {x:Math.sin(cam.yaw),z:-Math.cos(cam.yaw)}; }        // the direction going away from the camera
 const RESX=.62;
-function holdPts(res){                                                             // where the referee holds each man's wrist
-  const up=w=>res&&res.raised&&res.win===w;
-  return {P:up('P')?{x:-.36,y:2.06,z:.08}:{x:-.33,y:1.0,z:.16}, E:up('E')?{x:.36,y:2.06,z:.08}:{x:.33,y:1.0,z:.16}};
+// Lift both hands along an arc, with the free hand following the referee's lead.
+function resultRig(f,g){
+  const res=game.res, held=f===P?'L':'R', sign=f===P?-1:1;
+  const won=res.raised&&res.win===f.id, since=won?res.T-res.raiseT:0;
+  const lift=ease(clamp(since/.55,0,1)), free=ease(clamp((since-.12)/.52,0,1));
+  const arms={};
+  arms[held]={x:sign*(.32+.04*lift),y:.88+1.18*lift,z:.18+.35*Math.sin(Math.PI*lift)};
+  if(won) arms[held==='L'?'R':'L']={x:sign*1.04,y:2.06,z:.12+.34*Math.sin(Math.PI*free),weight:free};
+  return personRig({x:f.x,z:f.z,yaw:Math.PI/2,arms,crouch:f.sad*.27,nod:f.sad*.1},g);
 }
 function refTick(dt){
   const st=game.state, t=game.t, R=REF; let tx=R.x, tz=R.z, face=null, cr=0, arms=null, vis=true;
   const mid={x:(P.x+E.x)/2,z:(P.z+E.z)/2};
-  if(st==='decisionScene'||st==='koScene'){ tx=0; tz=-.12; face=Math.PI/2; const h=holdPts(game.res); arms={R:h.P,L:h.E}; }
+  if(st==='decisionScene'||st==='koScene'){
+    // The camera cuts to the lineup. Start the referee between the two wrists.
+    tx=R.x=0; tz=R.z=-.12; face=R.yaw=Math.PI/2; R.spd=R.crouch=0;
+  }
   else if(st==='announce'){ const S=game.sh, late=S&&S.tag==='ref'; tx=late?0:-1.1; tz=late?-.2:-1.25; face=Math.PI/2;
     if(late){ arms={L:{x:-.25,y:1.25,z:.25},R:{x:.25,y:1.25,z:.25}}; } }
   else if(st==='intro'){ tx=mid.x; tz=mid.z-.55; face=Math.PI/2;
@@ -3753,10 +3780,13 @@ function drawWalkout(raw){
       if(p.phone&&Math.sin(game.t*2+p.ph*5)>.3){ g.fillStyle='#ffffff'; g.fillRect(b.x-1,top-hgt*.16,Math.max(2,s*.05),Math.max(2,s*.07)); } }}); }
   for(const sx of [-1.45,1.45]) for(let k=Math.ceil(far);k<near-1;k++){ items.push({v:cam.cz-k-.5,fn:()=>{ const a=q(sx,0,k), b=q(sx,0,k+1), at=q(sx,.95,k), bt=q(sx,.95,k+1);
       quad(a,b,bt,at,'#141830'); g.fillStyle='#f4c25b'; g.fillRect(Math.min(at.x,bt.x),Math.min(at.y,bt.y)-1,Math.abs(bt.x-at.x)+1,2); }}); }
-  for(const t of TEAM){ if(!t.g) t.g=mkRig(); const o={g:t.g,x:x+t.dx,z:z+t.dz,yaw:Math.PI/2,walk:T*5.2+t.ph,spd:.7,bulk:t.id==='C1'?1.08:1,nod:0,arms:null};
-    if(t.id==='C1'&&T>2.2) o.arms={L:{x:o.x+.32,y:1.48,z:o.z+.35}};                       // the coach has a hand on his shoulder
+  for(const t of TEAM){ if(!t.g) t.g=mkRig(); const o={g:t.g,x:x+t.dx,z:z+t.dz,yaw:Math.PI/2,walk:T*5.2+t.ph,spd:1,bulk:t.id==='C1'?1.08:1,nod:0,arms:null};
+    if(t.id==='C1'&&T>2.2) o.arms={L:{x:o.x+.32,y:1.48,z:o.z+.35,weight:ease(clamp((T-2.2)/.35,0,1))}};                       // the coach has a hand on his shoulder
     items.push({v:cam.cz-o.z,fn:()=>drawPerson(o,t.id+corner)}); }
-  const o=WALKER; Object.assign(o,{x,z,yaw:Math.PI/2,walk:T*5.2,spd:.75,crouch:0,bulk:f.bulk||1,nod:Math.max(0,Math.sin(T*1.3))*.04,arms:T>3.6&&T<5?{R:{x:x-.32,y:2.0,z:z+.12}}:null});
+  const wave=ease(clamp(Math.min(T-3.6,5-T)/.38,0,1));
+  const arms=wave>0?{R:{x:x-.37,y:2.02,z:z+.15+.35*Math.sin(Math.PI*wave),weight:wave}}:null;
+  const o=WALKER;
+  Object.assign(o,{x,z,yaw:Math.PI/2,walk:T*5.2,spd:1,crouch:0,bulk:f.bulk||1,nod:Math.max(0,Math.sin(T*1.3))*.04,arms});
   items.push({v:cam.cz-z,fn:()=>{ const sp=q(x,0,z); g.fillStyle='rgba(255,255,235,.16)'; g.beginPath(); g.ellipse(sp.x,sp.y,sp.s*.75,sp.s*.12,0,0,6.283); g.fill(); drawPerson(o,f.id); }});
   items.sort((a,b)=>b.v-a.v); for(const it of items) it.fn();
   // haze rolling across the floor
@@ -3812,20 +3842,9 @@ function resTick(raw){
   game.decT=R.T;
   if(R.raiseT!=null&&!R.raised){ R.raised=true; sfx.react('roar',1.3); setTimeout(()=>sfx.react('clapBig',1),500); game.energy=1; }
   if(R.doneT!=null&&R.end==null) R.end=R.T+(R.raised?3.2:2);
-  const h=holdPts(R);
   for(const f of [P,E]){ const me=f===P?'P':'E', won=R.raised&&R.win===me, lost=R.raised&&R.win&&R.win!==me;
     f.yaw=Math.PI/2; faceFrame(f); f.x=me==='P'?-RESX:RESX; f.z=0; f.vx=f.vz=f.kx=f.kz=0; f.moveF=f.moveS=0; f.ft=null; f.wob=Math.min(f.wob,.12);   // posed: no stepping about
     f.cele+=((won?1:0)-f.cele)*(1-Math.exp(-raw*5)); f.sad+=((lost?1:0)-f.sad)*(1-Math.exp(-raw*3));
-    f.armOv={side:me==='P'?'L':'R',pt:h[me],other:won?'up':'down'}; }
-}
-/* the referee holding the wrists: override the arm nearest him (called from buildFighter) */
-function applyArmOv(f,g){
-  const A=f.armOv; if(!A) return;
-  for(const sd of ['L','R']){
-    const S=g['sh'+sd], held=sd===A.side, T=held?A.pt:A.other==='up'?{x:S.x+(f===P?-.22:.22),y:S.y+.62,z:S.z+.05}:{x:S.x+(f===P?-.06:.06),y:S.y-.58,z:S.z+.04};
-    _a[0]=S.x; _a[1]=S.y; _a[2]=S.z; _b[0]=T.x; _b[1]=T.y; _b[2]=T.z; _c[0]=0; _c[1]=-1; _c[2]=-.3;
-    const r=ik3(_a,_b,ARM1,ARM2,_c), el=g['el'+sd], wr=g['wr'+sd], hn=g['hnd'+sd]; setP(el,r.e[0],r.e[1],r.e[2]); setP(wr,r.w[0],r.w[1],r.w[2]);
-    const ex=wr.x-el.x, ey=wr.y-el.y, ez=wr.z-el.z, l=Math.hypot(ex,ey,ez)||1; setP(hn,wr.x+ex/l*.09,wr.y+ey/l*.09,wr.z+ez/l*.09);
   }
 }
 
@@ -4933,15 +4952,19 @@ function drawStoryScene(raw){
   const save={yaw:cam.yaw,cx:cam.cx,cz:cam.cz,S:cam.S,persp:cam.persp,eye:cam.eye,hor:cam.hor};
   const push=1+.05*Math.min(1,SN.T/9);                                    // the shot creeps in, like a camera on a dolly
   cam.yaw=0; cam.cx=0; cam.cz=0; cam.persp=0; cam.S=(portrait?46:72)*push;
-  const who=line[0], talkL=!who||who==='YOU', talkR=!!who&&who!=='YOU', t=game.t;
-  const nod=Math.sin(t*1.4)*.012, spk=talkL?.03*Math.sin(t*7):0, spk2=talkR?.03*Math.sin(t*7):0, sway=Math.sin(t*.9)*.02;
+  const who=line[0], t=game.t, speaking=!who||who==='YOU'?1:0;
+  SN.talk=lerp(SN.talk??speaking,speaking,1-Math.exp(-raw*8));
+  const nod=Math.sin(t*1.4)*.012, speech=.03*Math.sin(t*7), sway=Math.sin(t*.9)*.02;
   SN.gL=SN.gL||mkRig(); SN.gR=SN.gR||mkRig();
   if(!SN.youLook) scCastYou();
-  const hands=(x,yaw)=>{ const f={x:Math.cos(yaw),z:Math.sin(yaw)}, r={x:-f.z,z:f.x};
-    return {L:{x:x+f.x*.07-r.x*.19,y:.86+sway,z:f.z*.07-r.z*.19},R:{x:x+f.x*.07+r.x*.19,y:.86+sway,z:f.z*.07+r.z*.19}}; };
+  const hands=(x,yaw,talking)=>{
+    const face=Math.cos(yaw), gesture=talking*(.5+.5*Math.sin(t*3));
+    return {L:{x:x+face*.09,y:.79+sway,z:-face*.26},
+            R:{x:x+face*(.12+.22*gesture),y:.8+sway+.28*gesture,z:face*.26}};
+  };
   const sep=portrait?.58:.95;                                                 // a phone screen is narrow: the two of them stand closer, so both fit
-  drawPerson({x:-sep,z:0,yaw:0,walk:0,spd:0,nod:nod+spk,crouch:0,arms:hands(-sep,0),g:SN.gL},'SCYOU');
-  if(SN.o!=='none') drawPerson({x:sep,z:0,yaw:Math.PI,walk:0,spd:0,nod:nod+spk2,crouch:SN.o==='ruth'?.28:0,arms:SN.o==='ruth'?null:hands(sep,Math.PI),g:SN.gR},'SC'+SN.o.toUpperCase());
+  drawPerson({x:-sep,z:0,yaw:0,walk:0,spd:0,nod:nod+speech*SN.talk,crouch:0,arms:hands(-sep,0,SN.talk),g:SN.gL},'SCYOU');
+  if(SN.o!=='none') drawPerson({x:sep,z:0,yaw:Math.PI,walk:0,spd:0,nod:nod+speech*(1-SN.talk),crouch:SN.o==='ruth'?.28:0,arms:SN.o==='ruth'?null:hands(sep,Math.PI,1-SN.talk),g:SN.gR},'SC'+SN.o.toUpperCase());
   cam.yaw=save.yaw; cam.cx=save.cx; cam.cz=save.cz; cam.S=save.S; cam.persp=save.persp; cam.eye=save.eye; cam.hor=save.hor;
   g.fillStyle='rgba(0,0,0,.9)'; g.fillRect(0,0,PW,7); g.fillRect(0,PH-7,PW,7);
   if(!portrait) ptxt((SN.title+' · '+(SN.where||'')).toUpperCase(),PW-8,13,5,'#8fa3c8','right',.8);
@@ -4978,7 +5001,7 @@ const MSPTR=new Map(), MSP={l:false,r:false};
 const MS_SPD=3.2, MS_CARRY=1.9;
 const MS_R=(i,s)=>{ const v=Math.sin((i+1)*12.9898+s*78.233)*43758.5453; return v-Math.floor(v); };
 function startMission(spec,done){
-  MS={spec,x:spec.x0,a:spec.a,b:spec.b,vx:0,walk:0,spd:0,face:1,t:0,i:0,rt:0,wt:0,carry:null,phase:'play',flash:0,g:mkRig(),
+  MS={spec,x:spec.x0,a:spec.a,b:spec.b,vx:0,walk:0,spd:0,face:1,yaw:0,grip:0,t:0,i:0,rt:0,wt:0,carry:null,phase:'play',flash:0,g:mkRig(),
     goals:(spec.goals||[]).map(q=>({x:q.x,label:q.label,npc:q.npc||null,wait:q.wait||0,carry:q.carry||null,drop:!!q.drop})),chase:spec.chase?{x:spec.x0+2.4,spd:spec.chase.spd||2.9}:null,done};
   MSPTR.clear(); MSP.l=false; MSP.r=false;
   game.state='ms'; ov.hidden=true; ctl.hidden=true; pauseBtn.hidden=true; viewBtn.hidden=true; muteBtn.hidden=true;
@@ -5004,8 +5027,11 @@ function msTick(raw){
   const spd=MS.carry?MS.carry.spd:(S.spd||MS_SPD);                   // a carried load, or bad legs in the hospital, make the walk slower
   MS.vx=lerp(MS.vx,mv*spd,1-Math.exp(-raw*14));
   MS.x=clamp(MS.x+MS.vx*raw,MS.a,MS.b);
-  if(Math.abs(MS.vx)>.5){ MS.walk+=Math.abs(MS.vx)*raw*2.4; MS.face=MS.vx>0?1:-1; MS.spd=lerp(MS.spd,1,1-Math.exp(-raw*10)); }
+  if(Math.abs(MS.vx)>.5){ MS.walk+=Math.abs(MS.vx)*raw*5.4; MS.face=MS.vx>0?1:-1; MS.spd=lerp(MS.spd,1,1-Math.exp(-raw*10)); }
   else MS.spd=lerp(MS.spd,0,1-Math.exp(-raw*10));
+  const turn=(MS.face>0?0:Math.PI)-MS.yaw;
+  MS.yaw+=clamp(turn,-raw*15,raw*15);
+  MS.grip=clamp(MS.grip+(MS.carry?1:-1)*raw*5,0,1);
   if(MS.chase){
     const c=MS.chase, dx=c.x-MS.x, away=dx>=0?1:-1, near=Math.abs(dx)<3.4;
     c.x=clamp(c.x+away*(near?c.spd:.3)*raw,MS.a-.8,MS.b+.8);
@@ -5101,11 +5127,11 @@ function drawMission(){
   MS.goals.forEach((q,i)=>{ if(!q.npc) return; q.g=q.g||mkRig();
     drawPerson({x:q.x+.5,z:-.12,yaw:Math.PI,walk:0,spd:0,nod:0,crouch:0,arms:null,g:q.g},'SC'+q.npc.toUpperCase()); });
   MS.goals.forEach((q,i)=>mark(q.x,q.label,i===MS.i));
-  const sw=Math.sin(MS.walk)*.17, fx=MS.face>0?1:-1;
-  const arms=MS.carry?{L:{x:MS.x+fx*.17,y:.9,z:-.15},R:{x:MS.x+fx*.17,y:.9,z:.15}}      // a carried load: both arms hold it in front
-    :{L:{x:MS.x+fx*(.05+sw*MS.spd),y:.92,z:-.2},R:{x:MS.x+fx*(.05-sw*MS.spd),y:.92,z:.2}};
-  drawPerson({x:MS.x,z:0,yaw:MS.face>0?0:Math.PI,walk:MS.walk,spd:MS.spd,nod:0,crouch:0,arms,g:MS.g},'SCYOU');
-  if(MS.carry){ const bp=proj({x:MS.x+fx*.25,y:.8,z:0},{}), bw=Math.round(cam.S*.34), bh2=Math.round(cam.S*.3);
+  const fx=Math.cos(MS.yaw), fz=Math.sin(MS.yaw);
+  const grip=side=>({x:MS.x+fx*.24-fz*side,y:.9,z:fz*.24+fx*side,weight:ease(MS.grip)});
+  const arms=MS.grip>0?{L:grip(-.15),R:grip(.15)}:null;
+  drawPerson({x:MS.x,z:0,yaw:MS.yaw,walk:MS.walk,spd:MS.spd,nod:0,crouch:0,arms,g:MS.g},'SCYOU');
+  if(MS.carry){ const bp=proj({x:MS.x+fx*.25,y:.8,z:fz*.25},{}), bw=Math.round(cam.S*.34), bh2=Math.round(cam.S*.3);
     g.fillStyle='#8a6a3c'; g.fillRect(Math.round(bp.x)-bw/2,Math.round(bp.y)-bh2/2,bw,bh2);
     g.fillStyle='#b98b4e'; g.fillRect(Math.round(bp.x)-bw/2,Math.round(bp.y)-bh2/2,bw,Math.max(2,Math.round(cam.S*.06))); }
   const cur=MS.chase?{x:MS.chase.x}:MS.goals[MS.i];
