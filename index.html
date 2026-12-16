@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.14 · 15 Dec 2026';
+const VER='v1.15 · 16 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1039,11 +1039,6 @@ function basePose(f,t){
     else { const c=op.sh; rest.L=mix3(rest.L,{x:c.x-Rx*.14-f.Fx*.08,y:c.y-.06,z:c.z-Rz*.14-f.Fz*.08},k); rest.R=mix3(rest.R,{x:c.x+Rx*.14-f.Fx*.08,y:c.y-.06,z:c.z+Rz*.14-f.Fz*.08},k); } }
   if(f.shK>.02&&f.opp&&f.opp.pose){ const hp=f.opp.pose.hip, k=f.shK; rest.L=mix3(rest.L,{x:hp.x-f.Rx*.16,y:.5,z:hp.z-f.Rz*.16},k*.9); rest.R=mix3(rest.R,{x:hp.x+f.Rx*.16,y:.5,z:hp.z+f.Rz*.16},k*.9); }
   if(f.cele>.01){ const up=(sg)=>({x:sh.x+Rc.x*.34*sg+Fc.x*.05,y:sh.y+.58,z:sh.z+Rc.z*.34*sg+Fc.z*.05}); rest.L=mix3(rest.L,up(-1),f.cele); rest.R=mix3(rest.R,up(1),f.cele); }   // arms raised
-  /* the guard elbows: hung under the shoulder, a touch forward and close to the ribs. The arm solver on its own puts the
-     elbow in FRONT of the glove (long arms, hands at the chin), which draws the forearm pointing up and back. These two
-     points hold the elbows where a boxer keeps them; buildFighter blends them out as that arm strikes. */
-  if(!f.cl&&!(f.cele>.01)&&!(f.shK>.02)){ const elb=(sg,fu,dn,out)=>({x:sh.x+Rc.x*sg*out+Fc.x*fu,y:sh.y-dn,z:sh.z+Rc.z*sg*out+Fc.z*fu});
-    rest.elL=elb(-1,.10,.25,.16); rest.elR=elb(1,.06,.22,.14); rest.sq=.03; }   // .sq: the guard shrugs - the drawn shoulders sit up and out, so the deltoid reads
   return {hip,sh,head,rest,Fc,Rc};
 }
 /* where a downed fighter's head / torso lie (the rig rotates about the feet along the fall direction) */
@@ -2780,144 +2775,296 @@ function govern(ms){ perf.ema=perf.ema*.93+ms*.07; perf.fps=1000/perf.ema; }
 addEventListener('resize',applySize);
 
 /* ----- rig: the same joint solver the 3D version used (IK arms and legs, knockdown rotation) ----- */
-const ARM1=.43, ARM2=.37, LEG1=.44, LEG2=.44;      // arms a touch longer so the reach you see matches the reach you get
+const ARM1=.43, ARM2=.37, LEG1=.44, LEG2=.44;
+const UPPER_ARM=.34, ELBOW_TO_GLOVE=.37;
 const JN=['hipC','hipL','hipR','kneeL','kneeR','ankL','ankR','chest','shL','shR','elL','elR','hndL','hndR','neck','head','wrL','wrR'];
 function mkRig(){ const o={trail:[]}; for(const k of JN) o[k]={x:0,y:0,z:0}; return o; }
 function setP(p,x,y,z){ p.x=x; p.y=y; p.z=z; }
 const IK3={e:[0,0,0],w:[0,0,0]};
-function ik3(S,T,l1,l2,pole){
-  let dx=T[0]-S[0], dy=T[1]-S[1], dz=T[2]-S[2], dd=Math.hypot(dx,dy,dz)||1e-6;
-  const ux=dx/dd, uy=dy/dd, uz=dz/dd, d=clamp(dd,Math.abs(l1-l2)+1e-3,l1+l2-1e-3);
+function ik3(S,T,l1,l2,pole,minReach=0,floor=-1){
+  let dx=T[0]-S[0], dy=T[1]-S[1], dz=T[2]-S[2], dd=Math.hypot(dx,dy,dz);
+  const distTarget=dd;
+  if(dd<1e-6){ dy=-1; dx=dz=0; dd=1; minReach=Math.max(.16,minReach); }
+  const ux=dx/dd, uy=dy/dd, uz=dz/dd, d=clamp(distTarget,Math.max(minReach,Math.abs(l1-l2)+.001),l1+l2-.001);
   const a=(l1*l1-l2*l2+d*d)/(2*d), h=Math.sqrt(Math.max(0,l1*l1-a*a));
-  const pd=pole[0]*ux+pole[1]*uy+pole[2]*uz; let px=pole[0]-ux*pd, py=pole[1]-uy*pd, pz=pole[2]-uz*pd, pl=Math.hypot(px,py,pz);
-  if(pl<1e-5){ px=0; py=0; pz=1; pl=1; } px/=pl; py/=pl; pz/=pl;
+  // A joint can only bend on the circle normal to the line between the endpoints.
+  const pd=pole[0]*ux+pole[1]*uy+pole[2]*uz;
+  let px=pole[0]-ux*pd, py=pole[1]-uy*pd, pz=pole[2]-uz*pd, pl=Math.hypot(px,py,pz);
+  if(pl<1e-5){
+    if(Math.abs(uy)<.95){ px=-uy*ux; py=1-uy*uy; pz=-uy*uz; }
+    else { px=1-ux*ux; py=-ux*uy; pz=-ux*uz; }
+    pl=Math.hypot(px,py,pz);
+  }
+  px/=pl; py/=pl; pz/=pl;
+  // Rotate the bend around that circle until the joint clears the canvas.
+  const flat=Math.hypot(ux,uz);
+  if(S[1]+uy*a+py*h<floor&&flat>.0001){
+    const up=clamp((floor-S[1]-uy*a)/(flat*h),-1,1);
+    const side=(px*uz-pz*ux<0?-1:1)*Math.sqrt(1-up*up);
+    px=(uz*side-ux*uy*up)/flat; py=flat*up; pz=(-ux*side-uz*uy*up)/flat;
+  }
   IK3.e[0]=S[0]+ux*a+px*h; IK3.e[1]=S[1]+uy*a+py*h; IK3.e[2]=S[2]+uz*a+pz*h;
   IK3.w[0]=S[0]+ux*d; IK3.w[1]=S[1]+uy*d; IK3.w[2]=S[2]+uz*d; return IK3;
 }
 const rv=(p,o)=>{ o[0]=p.x; o[1]=p.y; o[2]=p.z; return o; };
 const _a=[0,0,0],_b=[0,0,0],_c=[0,0,0];
-/* how much of the guard elbow this arm still holds: full in the guard, gone once the strike is out, back as the hand returns */
-function guardW(hs,limb){
-  if(!hs||hs.def.limb!==limb) return 1;
-  const t=hs.t, tA=hs.dw+hs.de*.4, tB=hs.dw+hs.de+hs.def.hold, dr=hs.def.ret*hs.tm;
-  const k=t<tA?eIO(clamp(t/tA,0,1)):t<tB?1:1-eIO(clamp((t-tB)/dr,0,1));
-  return 1-clamp(k,0,1);
-}
-function buildFighter(f,g,idx){
-  const p=f.pose, L=f.limbs, Rc=p.Rc, Fc=p.Fc;
-  const phiH=REST_PHI+(f.phi-REST_PHI)*.45, ch=Math.cos(phiH), sh=Math.sin(phiH);
-  const FF=p.F||{x:f.Fx,z:f.Fz}, RR=p.R||{x:f.Rx,z:f.Rz}, Rhx=RR.x*ch-FF.x*sh, Rhz=RR.z*ch-FF.z*sh;
-  setP(g.hipC,p.hip.x,p.hip.y,p.hip.z); setP(g.chest,p.sh.x,p.sh.y-.03,p.sh.z);
-  const sq=p.rest.sq||0, dS=.2+sq*.9, dH=.1;   // lead (left) side is -R, rear (right) side is +R
-  setP(g.shL,g.chest.x-Rc.x*dS,g.chest.y+sq,g.chest.z-Rc.z*dS); setP(g.shR,g.chest.x+Rc.x*dS,g.chest.y+sq,g.chest.z+Rc.z*dS);
-  setP(g.hipL,g.hipC.x-Rhx*dH,g.hipC.y,g.hipC.z-Rhz*dH);     setP(g.hipR,g.hipC.x+Rhx*dH,g.hipC.y,g.hipC.z+Rhz*dH);
-  setP(g.head,p.head.x,p.head.y-.09,p.head.z);
-  g.fx=Rhz; g.fz=-Rhx;                           // body forward before any fall rotation = cross(up, hip line)
-  const hs=f.strike;
-  for(let i=0;i<2;i++){
-    const lead=i===0, S=lead?g.shL:g.shR, tgt=lead?L.L:L.R, hn=lead?g.hndL:g.hndR, el=lead?g.elL:g.elR, wr=lead?g.wrL:g.wrR, sg=lead?-1:1;
-    const hkW=(hs&&(hs.key==='hook'||hs.key==='hookR'||hs.key==='bhookL'||hs.key==='bhookR')&&hs.def.limb===(lead?'L':'R'))?(hs.t<hs.dw?eOut(clamp(hs.t/hs.dw,0,1)):hs.t<hs.dw+hs.de?1-eIn(clamp((hs.t-hs.dw)/hs.de,0,1)):0):0;
-    /* on a straight punch the arm goes all the way to the hand target, so the elbow locks out at full stretch;
-       the other arm keeps the 9 cm that stops it reaching past its own glove. */
-    const strt=!!(hs&&hs.def.straight&&hs.def.limb===(lead?'L':'R')&&hs.phase!=='wind'&&hs.phase!=='ret');
-    let dx=tgt.x-S.x, dy=tgt.y-S.y, dz=tgt.z-S.z; const dl=Math.hypot(dx,dy,dz)||1e-5, k=Math.max(.05,Math.min(dl-(strt?0:.09),ARM1+ARM2-.01))/dl;
-    _a[0]=S.x; _a[1]=S.y; _a[2]=S.z; _b[0]=S.x+dx*k; _b[1]=S.y+dy*k; _b[2]=S.z+dz*k;
-    const bend=1-clamp(dl/(ARM1+ARM2),0,1), ow=lerp(.12+.18*bend,1,hkW);   // the elbow points down and in, not out to the side
-    _c[0]=Rc.x*sg*ow; _c[1]=lerp(-1,.35,hkW); _c[2]=Rc.z*sg*ow;
-    const r=ik3(_a,_b,ARM1,ARM2,_c);
-    setP(el,r.e[0],r.e[1],r.e[2]); setP(wr,r.w[0],r.w[1],r.w[2]);
-    const gEl=lead?p.rest.elL:p.rest.elR;                        // guard elbow, blended out while this arm strikes
-    if(gEl){ const gw=guardW(hs,lead?'L':'R'); if(gw>.001) setP(el,lerp(el.x,gEl.x,gw),lerp(el.y,gEl.y,gw),lerp(el.z,gEl.z,gw)); }
-    if(hs&&(((hs.key==='elbow'||hs.key==='gnpE')&&!lead)||(hs.key==='elbowL'&&lead))){
-      // elbow: the strike point is the elbow itself, the forearm folds back across the chin
-      const t=hs.t, dh=hs.dw+hs.de+hs.def.hold, w=t<hs.dw?eOut(clamp(t/hs.dw,0,1)):t<dh?1:1-eIO(clamp((t-dh)/(hs.def.ret*hs.tm),0,1));
-      let ux=tgt.x-S.x, uy=tgt.y-S.y, uz=tgt.z-S.z; const ul=Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
-      const Ex=S.x+ux*ARM1, Ey=S.y+uy*ARM1, Ez=S.z+uz*ARM1, cx=g.head.x-Rc.x*.06, cy=g.head.y-.14, cz=g.head.z-Rc.z*.06;
-      let vx=cx-Ex, vy=cy-Ey, vz=cz-Ez; const vl=Math.hypot(vx,vy,vz)||1;
-      setP(el,lerp(el.x,Ex,w),lerp(el.y,Ey,w),lerp(el.z,Ez,w));
-      setP(wr,lerp(wr.x,Ex+vx/vl*ARM2,w),lerp(wr.y,Ey+vy/vl*ARM2,w),lerp(wr.z,Ez+vz/vl*ARM2,w));
-    }
-    const ex=wr.x-el.x, ey=wr.y-el.y, ez=wr.z-el.z, el_=Math.hypot(ex,ey,ez)||1;
-    setP(hn,wr.x+ex/el_*.09,wr.y+ey/el_*.09,wr.z+ez/el_*.09);
-  }
-  for(let i=0;i<2;i++){
-    const lead=i===0, Hp=lead?g.hipL:g.hipR, ft=lead?L.FL:L.FR, kn=lead?g.kneeL:g.kneeR, an=lead?g.ankL:g.ankR, sg=lead?-1:1;
-    if(hs&&hs.def.limb===(lead?'FL':'FR')){
-      // kicks: the pelvis turns over and lifts, carrying the hip joint toward the target so the leg can reach
-      const dx=ft.x-Hp.x, dy=ft.y+.085-Hp.y, dz=ft.z-Hp.z, dl=Math.hypot(dx,dy,dz)||1, ex=Math.min(.32,Math.max(0,dl-(LEG1+LEG2-.03)));
-      if(ex>0) setP(Hp,Hp.x+dx/dl*ex,Hp.y+dy/dl*ex,Hp.z+dz/dl*ex);
-    }
-    _a[0]=Hp.x; _a[1]=Hp.y; _a[2]=Hp.z; _b[0]=ft.x; _b[1]=ft.y+.085; _b[2]=ft.z;
-    _c[0]=FF.x+RR.x*sg*.15; _c[1]=.5; _c[2]=FF.z+RR.z*sg*.15;
-    const r=ik3(_a,_b,LEG1,LEG2,_c);
-    setP(kn,r.e[0],r.e[1],r.e[2]); setP(an,r.w[0],r.w[1],r.w[2]);
-    if(hs&&/^knee|^fknee/.test(hs.key)&&(hs.def.limb==='FL')===lead){
-      const t=hs.t, dh=hs.dw+hs.de+hs.def.hold, w=t<hs.dw?eOut(clamp(t/hs.dw,0,1)):t<dh?1:1-eIO(clamp((t-dh)/(hs.def.ret*hs.tm),0,1));
-      let ux=ft.x-Hp.x, uy=ft.y-Hp.y, uz=ft.z-Hp.z; const ul=Math.hypot(ux,uy,uz)||1;
-      const Kx=Hp.x+ux/ul*LEG1, Ky=Hp.y+uy/ul*LEG1, Kz=Hp.z+uz/ul*LEG1;           // knee drives into the target
-      const Ax=Kx-FF.x*.18, Ay=Math.max(.08,Ky-LEG2*.95), Az=Kz-FF.z*.18;         // shin hangs down and back
-      setP(kn,lerp(kn.x,Kx,w),lerp(kn.y,Ky,w),lerp(kn.z,Kz,w)); setP(an,lerp(an.x,Ax,w),lerp(an.y,Ay,w),lerp(an.z,Az,w));
-    }
-  }
-  setP(g.neck,g.chest.x+(g.head.x-g.chest.x)*.18,g.chest.y+(g.head.y-g.chest.y)*.18,g.chest.z+(g.head.z-g.chest.z)*.18);
-  // on the mat: the body comes from the ground position (blended in and out); a striking arm still reaches its target
-  if(f.gjCur&&f.gpBlend>.001){
-    const k=f.gpBlend, J=f.gjCur, sl=hs&&isGnp(hs.key)?(hs.def.limb==='L'?'L':'R'):null;
-    for(const n of JN){ if(sl&&(n==='el'+sl||n==='wr'+sl||n==='hnd'+sl)) continue; const q=g[n], t=J[n]; q.x+=(t.x-q.x)*k; q.y+=(t.y-q.y)*k; q.z+=(t.z-q.z)*k; }
-    if(sl){ const S=g['sh'+sl], T=L[sl]; _a[0]=S.x; _a[1]=S.y; _a[2]=S.z; _b[0]=T.x; _b[1]=T.y; _b[2]=T.z; _c[0]=0; _c[1]=1; _c[2]=0;
-      const r=ik3(_a,_b,ARM1,ARM2,_c), el=g['el'+sl], wr=g['wr'+sl], hn=g['hnd'+sl]; setP(el,r.e[0],r.e[1],r.e[2]); setP(wr,r.w[0],r.w[1],r.w[2]);
-      const ex=wr.x-el.x, ey=wr.y-el.y, ez=wr.z-el.z, l=Math.hypot(ex,ey,ez)||1; setP(hn,wr.x+ex/l*.09,wr.y+ey/l*.09,wr.z+ez/l*.09); }
-    g.rot=0; return;
-  }
-  if(f.armOv&&(game.state==='decisionScene'||game.state==='koScene')) applyArmOv(f,g);
-  // fall: not a cardboard cut-out any more. The body goes limp before it goes down:
-  //  - knees buckle and the hips drop first (a knockdown crumples; a knockout falls stiffer, like a tree)
-  //  - the legs rotate about the feet, the upper body folds back about the hips and gets there first
-  //  - arms go limp and trail; a full knockout throws the lead arm up (the 'fencing response')
-  //  - the head lags behind the body and bounces when it hits the canvas
-  if(f.fall>0.001||(f.state==='down'&&f.fallT<f.fallDelay+.05)){
-    fallPose(f,g);
-  } else g.rot=0;
-}
+/* ----- fighter skeleton: animation supplies targets, the rig supplies bone lengths ----- */
 const UP={x:0,y:1,z:0};
-function rotAbout(q,px,py,pz,kx,kz,th){ const cs=Math.cos(th), sn=Math.sin(th), vx=q.x-px, vy=q.y-py, vz=q.z-pz, kv=kx*vx+kz*vz;
-  q.x=px+vx*cs-kz*vy*sn+kx*kv*(1-cs); q.y=py+vy*cs+(kz*vx-kx*vz)*sn; q.z=pz+vz*cs+kx*vy*sn+kz*kv*(1-cs); }
-const UPPER=['chest','shL','shR','elL','elR','wrL','wrR','hndL','hndR','neck','head'];
-function fallPose(f,g){
-  const u=clamp(f.fall,0,1), t=f.fallT||0, ko=!!f.final&&!f.getting, kx=f.fkx, kz=f.fkz, px=f.x, pz=f.z;
-  const Fx=-f.fdx, Fz=-f.fdz;                                          // the body's front, away from the way he is falling
-  const limp=clamp(t*4,0,1)*(f.getting?Math.min(1,u*2):1), early=clamp(t/Math.max(.05,f.fallDelay),0,1);
-  // 1. limp arms: hands drop and drift outward; on a knockout the lead arm locks up and out in front of him
-  for(const sd of ['L','R']){
-    const S=g['sh'+sd], out=sd==='L'?-1:1, Rx=-Fz*out, Rz=Fx*out, fence=ko&&sd==='L';
-    const H=fence?{x:S.x+Fx*.6,y:S.y+.12,z:S.z+Fz*.6}:{x:S.x+Rx*.16+Fx*.06,y:S.y-.5,z:S.z+Rz*.16+Fz*.06};
-    const hn=g['hnd'+sd], k=limp*(fence?Math.min(1,u*1.6):1);
-    hn.x+=(H.x-hn.x)*k; hn.y+=(H.y-hn.y)*k; hn.z+=(H.z-hn.z)*k;
-    _a[0]=S.x; _a[1]=S.y; _a[2]=S.z; _b[0]=hn.x; _b[1]=hn.y; _b[2]=hn.z; _c[0]=Rx; _c[1]=fence?-.3:-1; _c[2]=Rz;
-    const r=ik3(_a,_b,ARM1,ARM2+.07,_c); setP(g['el'+sd],r.e[0],r.e[1],r.e[2]); setP(g['wr'+sd],r.w[0],r.w[1],r.w[2]);
+const diff3=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
+const dot3=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+const along=(a,b,d)=>({x:a.x+b.x*d,y:a.y+b.y*d,z:a.z+b.z*d});
+function unit3(v,fallback=UP){
+  const d=Math.hypot(v.x,v.y,v.z);
+  return d>.0001?{x:v.x/d,y:v.y/d,z:v.z/d}:fallback;
+}
+function placeBar(g,key,center,axis,width){
+  g[key+'L']=along(center,axis,-width); g[key+'R']=along(center,axis,width);
+}
+function strikeWeight(s){
+  if(!s) return 0;
+  const end=s.dw+s.de+(s.dh||s.def.hold);
+  if(s.t<end) return ease(clamp(s.t/(s.dw+s.de*.8),0,1));
+  return 1-ease(clamp((s.t-end)/(s.dr||s.def.ret*s.tm),0,1));
+}
+function fitLimb(root,joint,end,target,pole,arm){
+  const r=ik3(rv(root,_a),rv(target,_b),arm?UPPER_ARM:LEG1,arm?ELBOW_TO_GLOVE:LEG2,rv(pole,_c),arm?.18:.2,arm?.066:.08);
+  setP(joint,...r.e); setP(end,...r.w);
+}
+function fitArm(g,sd,target,pole){
+  const el=g['el'+sd], hand=g['hnd'+sd];
+  fitLimb(g['sh'+sd],el,hand,target,pole,true);
+}
+function standingRig(f,g){
+  const p=f.pose, s=f.strike, w=strikeWeight(s), kick=s&&isFoot(s.def);
+  const F={x:p.F?p.F.x:f.Fx,y:0,z:p.F?p.F.z:f.Fz}, R={x:-F.z,y:0,z:F.x};
+  const turn=REST_PHI+(f.phi-REST_PHI)*.55;
+  let hipAxis=along({x:R.x*Math.cos(turn),y:0,z:R.z*Math.cos(turn)},F,-Math.sin(turn));
+  // Transfer weight onto the supporting leg. Both hip sockets turn together.
+  let hip=along(p.hip,UP,.105*(1-f.duck)*(1-f.gnp));
+  if(kick){
+    const side=s.def.limb==='FL'?-1:1, height=clamp(f.limbs[s.def.limb].y-hip.y,0,.65);
+    hipAxis=unit3(mix3(hipAxis,along(R,along(F,UP,height),side*1.4),w));
+    hip=along(hip,F,.115*w);
   }
-  // 2. legs give: the hips (and everything above) sink, the knees bend forward
-  const flat=u>.72?Math.min(1,(u-.72)/.28):0, crumple=(ko?.35:1)*(1-.85*flat*flat*(3-2*flat)), drop=(early*.1+Math.min(1,u*2.6)*.3)*crumple;   // the knees give at once and the hips drop hard, before the body tips   // once he is down the legs settle out flat instead of staying folded
-  for(const n of ['hipC','hipL','hipR'].concat(UPPER)) g[n].y-=drop;
-  for(const sd of ['L','R']){ const Hp=g['hip'+sd], An=g['ank'+sd]; _a[0]=Hp.x; _a[1]=Hp.y; _a[2]=Hp.z; _b[0]=An.x; _b[1]=An.y; _b[2]=An.z; _c[0]=Fx; _c[1]=.2; _c[2]=Fz;
-    const r=ik3(_a,_b,LEG1,LEG2,_c); setP(g['knee'+sd],r.e[0],r.e[1],r.e[2]); }
-  // 3. the fall itself: legs about the feet, the upper body folds back about the hips and leads the way down
-  const th=1.5*u, thL=ko?th*.96:1.5*Math.pow(u,1.5)*.93, thU=Math.max(0,th-thL)+(ko?0:.1*Math.sin(Math.PI*u));
-  for(const n of JN) rotAbout(g[n],px,0,pz,kx,kz,thL);
-  const H=g.hipC, hx=H.x, hy=H.y, hz=H.z; for(const n of UPPER) rotAbout(g[n],hx,hy,hz,kx,kz,thU);
-  // 4. the head trails, then bounces off the canvas
-  const land=f.fallDelay+f.fallDur, sinceLand=t-land, N=g.neck;
-  let lag=-.45*Math.sin(Math.PI*u)*(f.getting?0:1);
-  if(sinceLand>0&&!f.getting) lag+=Math.exp(-sinceLand*6)*Math.sin(sinceLand*22)*.35;
-  rotAbout(g.head,N.x,N.y,N.z,kx,kz,lag);
-  // one leg slides up into a bent knee once he is flat (people rarely lie perfectly straight)
-  if(u>.7&&!f.getting){ const k=(u-.7)/.3*.25, A=g.ankR, K=g.kneeR; A.x-=f.fdx*k; A.z-=f.fdz*k; K.y+=k*.8; }
-  // whole-body bounce on impact
-  const bounce=sinceLand>0&&!f.getting?Math.max(0,Math.exp(-sinceLand*8)*Math.sin(sinceLand*18))*.06:0;
-  if(sinceLand>0&&!f.getting){ const bt=Math.max(0,Math.exp(-sinceLand*9)*Math.sin(sinceLand*20))*.05; for(const n of ['chest','neck','head','shL','shR']) g[n].y+=bt; }   // the chest and head rebound an instant after the hit, then settle
-  let minY=1e9; for(const k of ['head','shL','shR','hndL','hndR','hipC','ankL','ankR','kneeL','kneeR','elL','elR','chest']) minY=Math.min(minY,g[k].y-(k==='head'?.12:.07));
-  const lift=Math.max(0,-minY)+bounce; if(lift>0) for(const k of JN) g[k].y+=lift;
-  g.rot=th; g.kx=f.fkx; g.kz=f.fkz;
+  g.hipC=hip; placeBar(g,'hip',hip,hipAxis,.105);
+  const punch=s&&!kick?w:0, close=s&&/hook|upper|elbow/i.test(s.key);
+  const twist=punch*(s&&s.def.limb==='L'?-1:1);
+  const shoulderAxis=unit3(along({x:p.Rc.x,y:0,z:p.Rc.z},F,twist*(close?.95:.38)));
+  const chest=along(along(p.sh,UP,-.025),F,punch*(close?.115:.075));
+  g.chest=along(hip,unit3(diff3(chest,hip)),clamp(dist3(hip,chest),.475,.535));
+  placeBar(g,'sh',g.chest,shoulderAxis,.195);
+  const head=along(along(p.head,UP,-.09),F,.04+punch*.04);
+  g.head=along(g.chest,unit3(diff3(head,g.chest)),clamp(dist3(head,g.chest),.205,.27));
+  g.fx=F.x; g.fz=F.z; g.rot=0;
+  for(const sd of ['L','R']){
+    const sign=sd==='L'?-1:1, active=s&&s.def.limb===sd, S=g['sh'+sd];
+    const out=along({x:0,y:0,z:0},R,sign);
+    let target=f.limbs[sd], pole=along(along(out,F,-.9),UP,-2.7);
+    // Keep the rear glove by the cheek and the lead glove just ahead of it.
+    const guard=f.gv*(1-f.clK)*(1-f.shK)*(1-f.cele)*(1-f.gnp)*(active?1-w:1);
+    const block=Math.max(f.blk,f.blockT>0?1:0);
+    const chin=along(along(g.head,F,(sign<0?.365:.17)-block*(sign<0?.19:.025)),out,.125);
+    chin.y+=(sign<0?-.085:-.106)+block*.085+(p.rest[sd].y-p.sh.y-.18)*.12;
+    target=mix3(target,chin,guard);
+    if(active){
+      const hook=/hook/i.test(s.key);
+      if(hook) pole=mix3(pole,along(out,UP,-.12),w);
+      if(/upper|hook/i.test(s.key)){
+        const d=dist3(S,target);
+        if(d>.56) target=mix3(target,along(S,unit3(diff3(target,S)),.56),w);
+      }
+      if(/^elbow|^gnpE/.test(s.key)){
+        const elbow=along(S,unit3(diff3(target,S)),.34);
+        const fold=along(along(g.head,out,.09),UP,-.14);
+        target=mix3(target,along(elbow,unit3(diff3(fold,elbow)),.37),w);
+        pole=mix3(pole,diff3(elbow,S),w);
+      }
+    }
+    fitArm(g,sd,target,pole);
+    const key='F'+sd, H=g['hip'+sd], foot=f.limbs[key];
+    let ankle=along(foot,UP,.085), bend=along(along(F,out,.24),UP,.42);
+    if(kick&&s.def.limb===key){
+      if(/^(f?knee)/.test(s.key)){
+        const knee=along(H,unit3(diff3(foot,H)),LEG1);
+        ankle=mix3(ankle,along(along(knee,F,-.18),UP,-.4),w);
+        bend=mix3(bend,diff3(knee,H),w);
+      } else {
+        ankle=along(ankle,unit3(diff3(ankle,H)),-.105*w);
+        bend=along(bend,UP,w);
+      }
+    }
+    ankle.y=Math.max(.08,ankle.y);
+    fitLimb(H,g['knee'+sd],g['ank'+sd],ankle,bend,false);
+  }
+}
+// Keep the same left and right limbs as the fighter turns into the mat frame.
+function blendRig(g,a,b,k,hipK=k){
+  const flip=dot3(diff3(a.shR,a.shL),diff3(b.shR,b.shL))<0;
+  for(const name of JN){
+    const side=name.slice(-1);
+    const from=flip&&(side==='L'||side==='R')?name.slice(0,-1)+(side==='L'?'R':'L'):name;
+    g[name]=mix3(a[from],b[name],name.startsWith('hip')?hipK:k);
+  }
+}
+function matRig(f,g){
+  const entry=GR&&GR.entry;
+  if(!f.gpos&&f.gnp>.001&&!f.gpBlend){
+    // After a knockdown, kneel beside the torso, facing the downed fighter's head.
+    const o=f.opp, ux=-o.fdx, uz=-o.fdz, hip=downPt(o,.83);
+    const flank=(f.x-hip.x)*uz-(f.z-hip.z)*ux>0?1:-1;
+    const frame={ox:hip.x+uz*.18*flank,oz:hip.z-ux*.18*flank,ux,uz,vx:uz,vz:-ux};
+    const mount=gpTarget(frame,'top','mount',game.t,f);
+    blendRig(g,{...g},mount,ease(f.gnp));
+    g.fx=lerp(f.Fx,-ux,f.gnp); g.fz=lerp(f.Fz,-uz,f.gnp);
+  }else if(entry&&f.gpos){
+    const u=clamp(entry.t/entry.dur,0,1), target=gpTarget(GR,f.gpos,GR.pose,game.t,f);
+    // The pelvis drops before the shoulders land.
+    blendRig(g,entry.start[f.id],target,ease(u*u),ease(u));
+  }else if(f.gpos){
+    for(const name of JN) g[name]={...f.gjCur[name]};
+  }else{
+    const u=1-f.gpBlend;
+    const wasAbove=f.gjCur.hipC.y>.29;
+    const rise=wasAbove?u:u*u;
+    blendRig(g,f.gjCur,g,ease(u),ease(rise));
+    // Step clear first, then post a foot under the seated fighter.
+    if(!wasAbove){
+      for(const sd of ['L','R']){
+        const foot=g['ank'+sd], k=Math.sin(Math.PI*u);
+        foot.x-=f.Fx*.24*k; foot.z-=f.Fz*.24*k;
+        foot.y=lerp(foot.y,.08,k);
+      }
+    }
+  }
+  const s=f.strike, strike=s&&isGnp(s.key)?s.def.limb:null, w=strike?strikeWeight(s):0;
+  if(strike){
+    const target=f.limbs[strike], shoulder=g['sh'+strike];
+    const reach=diff3(target,shoulder), range=s.key==='gnpE'?.34:.64;
+    const lean=Math.min(.42,Math.max(0,dist3(target,shoulder)-range))*w;
+    g.chest=along(g.chest,unit3(reach),lean); g.head=along(g.head,unit3(reach),lean);
+    g['hnd'+strike]=mix3(g['hnd'+strike],target,Math.min(1,w*2));
+  }
+  fitBody(g);
+  for(const sd of ['L','R']){
+    const S=g['sh'+sd], H=g['hip'+sd], hand=g['hnd'+sd], ankle=g['ank'+sd];
+    const outside=diff3(S,g.chest);
+    let pole=along(diff3(g['el'+sd],S),outside,.33);
+    if(sd===strike){
+      pole=mix3(pole,along(outside,UP,.12),w);
+      if(s.key==='gnpE'){
+        const elbow=along(S,unit3(diff3(hand,S)),.34);
+        g['hnd'+sd]=mix3(hand,along(elbow,unit3(diff3(g.head,elbow)),.37),w);
+        pole=mix3(pole,diff3(elbow,S),w);
+      }
+    }
+    g['hnd'+sd].y=Math.max(.09,g['hnd'+sd].y);
+    fitArm(g,sd,g['hnd'+sd],pole);
+    ankle.y=Math.max(.078,ankle.y);
+    const knee=g['knee'+sd], bend=along(diff3(knee,H),outside,.16);
+    fitLimb(H,knee,ankle,ankle,bend,false);
+  }
+}
+// Rebuild the shoulder and hip lines after blending so neither can collapse during a roll.
+function fitBody(g){
+  const hip=g.hipC;
+  hip.y=Math.max(.135,hip.y); g.chest.y=Math.max(.15,g.chest.y);
+  const spine=unit3(diff3(g.chest,hip)), across=diff3(g.shR,g.shL);
+  g.chest=along(hip,spine,clamp(dist3(hip,g.chest),.475,.535));
+  g.chest.y=Math.max(.15,g.chest.y);
+  const axis=unit3(along(across,spine,-dot3(across,spine)),{x:0,y:0,z:1});
+  placeBar(g,'sh',g.chest,axis,.195); placeBar(g,'hip',hip,axis,.105);
+  g.head=along(g.chest,unit3(diff3(g.head,g.chest),spine),.245);
+  g.head.y=Math.max(.14,g.head.y);
+}
+function fallPose(f,g){
+  const u=clamp(f.fall,0,1), D={x:f.fdx,y:0,z:f.fdz}, side={x:D.z,y:0,z:-D.x};
+  const ko=f.final&&!f.getting, t=f.fallT-f.fallDelay-f.fallDur;
+  const settle=ease(clamp((u-.62)/.38,0,1)), fold=Math.sin(Math.PI*u);
+  const bounce=t>0&&!f.getting?Math.exp(-t*8)*Math.max(0,Math.sin(t*18))*.055:0;
+  const hip=g.hipC, spine=diff3(g.chest,hip), head=diff3(g.head,g.chest);
+  const angle=u*Math.PI*.5, dip=fold*(ko?.1:.29);
+  const sit=f.getting?fold:0;
+  // Roll back over the hips. The head follows a little later and settles after impact.
+  function tip(v,a){
+    const sn=Math.sin(a), cs=Math.cos(a), d=dot3(v,D);
+    const q=along(v,D,d*(cs-1)+v.y*sn);
+    q.y=v.y*cs-d*sn; return q;
+  }
+  g.hipC=along(hip,D,.83*Math.sin(angle)-dip);
+  g.hipC.y=lerp(hip.y,.14,1-Math.cos(angle))-dip+bounce;
+  g.chest=along(g.hipC,tip(spine,angle+.16*fold-.85*sit),1);
+  g.chest=mix3(g.chest,along(g.hipC,D,.51),settle);
+  g.head=along(g.chest,mix3(tip(head,angle-.3*fold-.72*sit),along({x:0,y:bounce,z:0},D,.245),settle),1);
+  const axis=unit3(mix3(unit3(diff3(g.shR,g.shL)),side,ease(u)));
+  placeBar(g,'sh',g.chest,axis,.195);
+  fitBody(g);
+  for(const sd of ['L','R']){
+    const sign=sd==='L'?-1:1, S=g['sh'+sd], H=g['hip'+sd];
+    const limp=along(along(S,axis,sign*.28),tip(UP,angle),-.57);
+    if(ko&&sd==='L') limp.y+=.42*fold;
+    const cover=along(along(g.head,UP,.16),axis,sign*.125);
+    const hand=mix3(g['hnd'+sd],mix3(limp,cover,f.blk),ease(Math.min(1,u*2.3)));
+    hand.y=Math.max(.09,hand.y);
+    const pole=mix3(diff3(g['el'+sd],S),along({x:0,y:-.12,z:0},axis,sign*.4),ease(u));
+    fitArm(g,sd,hand,pole);
+    const foot=along(along(H,D,sd==='R'?-.66:-.86),side,sign*.09);
+    foot.y=.08;
+    const ankle=along(mix3(g['ank'+sd],foot,ease(u)),D,.18*sit);
+    ankle.y=lerp(.085,foot.y,ease(u));
+    const bend=mix3(diff3(g['knee'+sd],H),along(UP,side,sign*.22),ease(u));
+    fitLimb(H,g['knee'+sd],g['ank'+sd],ankle,bend,false);
+  }
+  g.rot=angle;
+}
+// A target passing through a joint's bend axis can reverse the IK solution in one
+// frame. Limit angular travel, then put the bone back on its sphere above the mat.
+function followBone(root,tip,last,len,angle,floor){
+  let v=unit3(diff3(tip,root));
+  if(angle<Math.PI&&dist3(last,tip)>len*angle){
+    const old=unit3(diff3(last,root)), cos=dot3(old,v);
+    if(cos<Math.cos(angle)){
+      const tangent=unit3(along(v,old,-cos),Math.abs(old.y)<.95?UP:{x:1,y:0,z:0});
+      v=unit3(along(along({x:0,y:0,z:0},old,Math.cos(angle)),tangent,Math.sin(angle)));
+    }
+  }
+  v.x*=len; v.y*=len; v.z*=len;
+  if(root.y+v.y<floor){
+    v.y=floor-root.y;
+    const width=Math.sqrt(Math.max(0,len*len-v.y*v.y)), d=Math.hypot(v.x,v.z);
+    v.x=d>1e-6?v.x*width/d:width; v.z=d>1e-6?v.z*width/d:0;
+  }
+  setP(tip,root.x+v.x,root.y+v.y,root.z+v.z);
+}
+function trackLimbs(f,g){
+  const dt=game.t-g.time, last=g.last;
+  const moving=g.owner===f&&dt>=0&&dt<.1&&dist3(last.hipC,g.hipC)<.45;
+  const turn=moving?dt*(f.strike?32:19):Math.PI;
+  const flip=moving&&dot3(diff3(last.shR,last.shL),diff3(g.shR,g.shL))<0;
+  for(const sd of ['L','R']){
+    const prev=flip?(sd==='L'?'R':'L'):sd;
+    const el=g['el'+sd], hand=g['hnd'+sd], knee=g['knee'+sd];
+    followBone(g['sh'+sd],el,last['el'+prev],UPPER_ARM,turn,.066);
+    followBone(el,hand,last['hnd'+prev],ELBOW_TO_GLOVE,turn*1.6,.09);
+    g['wr'+sd]=mix3(el,hand,.78);
+    followBone(g['hip'+sd],knee,last['knee'+prev],LEG1,turn,.08);
+    followBone(knee,g['ank'+sd],last['ank'+prev],LEG2,turn*1.5,.077);
+  }
+  for(const key of JN) setP(last[key],g[key].x,g[key].y,g[key].z);
+  g.time=game.t; g.owner=f;
+}
+function buildFighter(f,g){
+  if(f.gpos&&f.gjCur){
+    g.fx=f.Fx; g.fz=f.Fz; g.rot=0;
+    matRig(f,g);
+  }else{
+    standingRig(f,g);
+    if((f.gjCur&&f.gpBlend>.001)||(!f.gpBlend&&f.gnp>.001&&f.opp.fall>.3)) matRig(f,g);
+    else if(f.fall>.001) fallPose(f,g);
+  }
+  g.neck=mix3(g.chest,g.head,.32);
+  if(!g.last) g.last=mkRig();
+  if(f.armOv&&(game.state==='decisionScene'||game.state==='koScene')) applyArmOv(f,g);
+  else trackLimbs(f,g);
 }
 function camYaw(dt){
   const ap=P.fall>.05?downPt(P,.9):P, ae=E.fall>.05?downPt(E,.9):E;
@@ -2994,6 +3141,24 @@ function faceMarks(f,hd,hr2,facing){
   for(let i=0;i<n;i++){ const m=BRU[i%BRU.length]; sprPix(hd.x+facing*hr2*m[0]*(1+i*.1),hd.y+hr2*m[1]*(1+i*.08),i%2?dk:br); }
   if(p<58) for(const m of CUT) sprPix(hd.x+facing*hr2*m[0],hd.y+hr2*m[1],cut);
 }
+// The feet follow the shins when kicking or kneeling. A planted sole rests on the floor.
+function toePoint(f,g,sd){
+  const ankle=g['ank'+sd];
+  if(!f.hp) return {x:ankle.x+g.fx*.2,y:Math.max(0,ankle.y-.06),z:ankle.z+g.fz*.2};
+  const shin=unit3(diff3(ankle,g['knee'+sd]));
+  let dir={x:g.fx,y:-.3,z:g.fz};
+  if(f.strike&&f.strike.def.limb==='F'+sd&&!/knee/.test(f.strike.key)){
+    dir=mix3(dir,shin,strikeWeight(f.strike));
+  }
+  if(f.gpBlend>0||f.fall>0||f.gnp>0){
+    const flat=clamp((g.hipC.y-g.chest.y+.42)*2.5,0,1);
+    const point=unit3(along(shin,UP,flat*.95));
+    const mat=Math.min(clamp((.82-g.hipC.y)/.4,0,1),Math.max(f.gpBlend||0,f.fall||0,f.gnp||0));
+    dir=mix3(dir,point,ease(mat));
+  }
+  const toe=along(ankle,unit3(dir),.175);
+  toe.y=Math.max(.033,toe.y); return toe;
+}
 /* draw one fighter as a pixel sprite */
 function drawFighter(f,g){
   const L=LOOK[f.id]||{skin:[200,150,110],hair:[30,20,15],trunks:[50,100,200],glove:[30,40,70]};
@@ -3002,25 +3167,28 @@ function drawFighter(f,g){
   const S=cam.drawS||cam.S, pad=Math.ceil(S*.3)+3, ox=Math.floor(mnx)-pad, oy=Math.floor(mny)-pad;
   sprBegin(Math.ceil(mxx-mnx)+pad*2,Math.ceil(mxy-mny)+pad*2);
   const P2=k=>({x:pts[k].x-ox,y:pts[k].y-oy}), r=m=>Math.max(1,m*S*(f.bulk||1)*1.3);                     // chunky retro proportions
-  const nearL=pts.shL.v<pts.shR.v;                               // which arm/leg is closer to the viewer
+  const nearL=pts.shL.v<pts.shR.v, nearLeg=pts.hipL.v<pts.hipR.v;                               // which arm/leg is closer to the viewer
   const skin=L.skin, far=.8, hurt=clamp((100-f.health)/80,0,1);
   const sk=[skin[0]*(1+.12*hurt),skin[1]*(1-.1*hurt),skin[2]*(1-.12*hurt)];
   const shirt=L.shirt||sk, pants=L.pants;
   const arm=(s,tone)=>{ const a=P2('sh'+s),e=P2('el'+s),w=P2('wr'+s),hn=P2('hnd'+s); sprCap(a.x,a.y,e.x,e.y,r(.069)*(L.shirt?1.1:1),r(.05)*(L.shirt?1.1:1),shirt,tone); sprCap(e.x,e.y,w.x,w.y,r(.05),r(.04),sk,tone); sprCap(hn.x,hn.y,hn.x,hn.y,r(.07)/(f.bulk||1)*1.05,0,L.glove,tone*1.15); };
   const leg=(s,tone)=>{ const hp=P2('hip'+s),kn=P2('knee'+s),an=P2('ank'+s);
     sprCap(hp.x,hp.y,kn.x,kn.y,r(.085)*(pants?1.05:1),r(.06)*(pants?1.1:1),pants||sk,tone); sprCap(kn.x,kn.y,an.x,an.y,r(.058)*(pants?1.1:1),r(.04)*(pants?1.25:1),pants||sk,tone);
-    const fx=(g.fx||1), toe=proj({x:g['ank'+s].x+fx*0,y:0,z:g['ank'+s].z},{});
-    const tdir=proj({x:g['ank'+s].x+(g.fx||0)*.2,y:Math.max(0,g['ank'+s].y-.06),z:g['ank'+s].z+(g.fz||0)*.2},{});
+    const tdir=proj(toePoint(f,g,s),{});
     sprCap(an.x,an.y+1,tdir.x-ox,tdir.y-oy,r(.035),r(.03),L.shoe||sk,tone*.95);
     if(!pants){ const sh=V2lerp(hp,kn,.5); sprCap(hp.x,hp.y,sh.x,sh.y,r(.105),r(.095),L.trunks,tone); } };       // shorts leg
   const sL=nearL?'R':'L', sN=nearL?'L':'R';
-  arm(sL,far); leg(sL,far);
+  arm(sL,far); leg(nearLeg?'R':'L',far);
   // torso: spine capsule plus shoulder and hip bars
   const hc=P2('hipC'), ch=P2('chest'), hl=P2('hipL'), hr=P2('hipR'), sl=P2('shL'), sr=P2('shR'), nk=P2('neck'), hd=P2('head');
-  sprCap(hc.x,hc.y,ch.x,ch.y,r(.15),r(.135),shirt,1);   // a touch narrower at the top, so the deltoids make the shoulder line
+  const trap=f.hp?nk:hd, slope=r(f.hp?.074:.088), shoulder=r(f.hp?.078:.098);
+  const left=f.hp&&!nearL?far:1, right=f.hp&&!nearL?1:far;
+  sprCap(hc.x,hc.y,ch.x,ch.y,r(f.hp?.12:.15),r(f.hp?.14:.135),shirt,1);
   sprCap(sl.x,sl.y,sr.x,sr.y,r(.07),r(.07),shirt,1);
-  sprCap(hd.x,hd.y,sl.x,sl.y,r(.06),r(.088),shirt,1); sprCap(hd.x,hd.y,sr.x,sr.y,r(.06),r(.088),shirt,far);   // trap slope from the neck out to each shoulder
-  sprCap(sl.x,sl.y,sl.x,sl.y,r(.098),r(.098),shirt,1.02); sprCap(sr.x,sr.y,sr.x,sr.y,r(.098),r(.098),shirt,far);   // round deltoids: the arm starts under a visible shoulder
+  sprCap(trap.x,trap.y,sl.x,sl.y,r(.06),slope,shirt,left);
+  sprCap(trap.x,trap.y,sr.x,sr.y,r(.06),slope,shirt,right);
+  sprCap(sl.x,sl.y,sl.x,sl.y,shoulder,shoulder,shirt,left);
+  sprCap(sr.x,sr.y,sr.x,sr.y,shoulder,shoulder,shirt,right);
   if(L.front){ const a=V2lerp(ch,hc,.05), b=V2lerp(ch,hc,.5); sprCap(a.x,a.y,b.x,b.y,r(.055),r(.035),L.front,1.05); }
   sprCap(nk.x,nk.y,hd.x,hd.y,r(.055),r(.055),sk,.95);
   sprCap(hl.x,hl.y,hr.x,hr.y,r(.12),r(.12),pants||L.trunks,1);           // shorts waist
@@ -3030,9 +3198,9 @@ function drawFighter(f,g){
   if(S>26&&!L.shirt){ for(let i=0;i<3;i++){ const q=V2lerp(hc,ch,.3+i*.13); sprPix(q.x+fw*r(.05),q.y,dark); } sprPix(mid.x-fw*r(.02),mid.y+1,dark); sprPix(mid.x+fw*r(.08),mid.y+1,dark); }
   /* ribs and flanks bruise from body work */
   { const bp=f.hp?f.hp.body.perm:100; if(bp<80&&S>20){ const c=rgba([150,60,56],1), n=Math.round(clamp((80-bp)/20,0,3)); for(let i=0;i<n;i++){ const q=V2lerp(hc,ch,.34+i*.14); sprPix(q.x+fw*r(.062),q.y,c); } } }
-  leg(sN,1.04);
+  leg(nearLeg?'L':'R',1.04);
   // head with hair, beard, eye and nose facing the opponent
-  const hr2=r(.115)/(f.bulk||1)*1.12, facing=(proj({x:g.head.x+(g.fx||0),y:g.head.y,z:g.head.z+(g.fz||0)},{}).x-pts.head.x)>=0?1:-1;
+  const hr2=r(f.hp?.108:.129)/(f.bulk||1), facing=(proj({x:g.head.x+(g.fx||0),y:g.head.y,z:g.head.z+(g.fz||0)},{}).x-pts.head.x)>=0?1:-1;
   sprCap(hd.x,hd.y,hd.x,hd.y,hr2,0,sk,1.02);
   const hairC=rgba(L.hair,1), hairD=rgba(L.hair,.7), beardC=rgba(L.hair,.9);
   for(let y=Math.floor(hd.y-hr2-1);y<=hd.y+hr2+1;y++) for(let x=Math.floor(hd.x-hr2-1);x<=hd.x+hr2+1;x++){
@@ -3079,20 +3247,36 @@ function drawTangle(list){
     const add=(d,caps,after)=>units.push({d,caps,after,tag,f});
     for(const s of ['L','R']){
       const a=P2('sh'+s),e=P2('el'+s),w=P2('wr'+s),hn=P2('hnd'+s);
-      add(D(['el'+s,'wr'+s,'hnd'+s]),[[a.x,a.y,e.x,e.y,r(.062),r(.052),sk],[e.x,e.y,w.x,w.y,r(.05),r(.04),sk],[hn.x,hn.y,hn.x,hn.y,r(.07)/(f.bulk||1)*1.05,0,L.glove,1.15]]);
-      const hp=P2('hip'+s),kn=P2('knee'+s),an=P2('ank'+s), A=g['ank'+s];
-      const td=proj({x:A.x+(g.fx||0)*.2,y:Math.max(0,A.y-.06),z:A.z+(g.fz||0)*.2},{}), sh=V2lerp(hp,kn,.5);
-      add(D(['knee'+s,'ank'+s,'hip'+s]),[[hp.x,hp.y,kn.x,kn.y,r(.085),r(.06),sk],[kn.x,kn.y,an.x,an.y,r(.058),r(.04),sk],[an.x,an.y+1,td.x-ox,td.y-oy,r(.035),r(.03),sk,.95],[hp.x,hp.y,sh.x,sh.y,r(.105),r(.095),L.trunks]]);
+      const tone=pts['sh'+s].v>pts.chest.v?.84:1;
+      add(D(['sh'+s,'el'+s]),[[a.x,a.y,e.x,e.y,r(.069),r(.05),sk,tone]]);
+      add(D(['el'+s,'wr'+s]),[[e.x,e.y,w.x,w.y,r(.05),r(.04),sk,tone]]);
+      add(D(['hnd'+s]),[[hn.x,hn.y,hn.x,hn.y,r(.07)/(f.bulk||1)*1.05,0,L.glove,1.15]]);
+      const hp=P2('hip'+s),kn=P2('knee'+s),an=P2('ank'+s);
+      const td=proj(toePoint(f,g,s),{}), sh=V2lerp(hp,kn,.5);
+      add(D(['hip'+s,'knee'+s]),[[hp.x,hp.y,kn.x,kn.y,r(.085),r(.06),sk,tone],[hp.x,hp.y,sh.x,sh.y,r(.105),r(.095),L.trunks,tone]]);
+      add(D(['knee'+s,'ank'+s]),[[kn.x,kn.y,an.x,an.y,r(.058),r(.04),sk,tone],[an.x,an.y+1,td.x-ox,td.y-oy,r(.035),r(.03),sk,tone]]);
     }
     const hc=P2('hipC'), ch=P2('chest'), hl=P2('hipL'), hr=P2('hipR'), sl=P2('shL'), sr=P2('shR'), nk=P2('neck'), hd=P2('head');
-    add(D(['hipC','chest','shL','shR']),[[hc.x,hc.y,ch.x,ch.y,r(.15),r(.165),sk],[sl.x,sl.y,sr.x,sr.y,r(.07),r(.07),sk],[nk.x,nk.y,hd.x,hd.y,r(.055),r(.055),sk,.95],[hl.x,hl.y,hr.x,hr.y,r(.12),r(.12),L.trunks]]);
-    const hr2=r(.115)/(f.bulk||1)*1.12;
+    add(D(['hipC','chest']),[[hc.x,hc.y,ch.x,ch.y,r(.12),r(.14),sk],[sl.x,sl.y,sr.x,sr.y,r(.074),r(.074),sk],[nk.x,nk.y,hd.x,hd.y,r(.055),r(.055),sk,.95]]);
+    add(D(['hipC']),[[hl.x,hl.y,hr.x,hr.y,r(.12),r(.12),L.trunks]]);
+    const hr2=r(.108)/(f.bulk||1);
     add(D(['head'])-.02,[[hd.x,hd.y,hd.x,hd.y,hr2,0,sk,1.02]],()=>{
-      const facing=(proj({x:g.head.x+(g.fx||0),y:g.head.y,z:g.head.z+(g.fz||0)},{}).x-pts.head.x)>=0?1:-1, hairC=rgba(L.hair,1), hairD=rgba(L.hair,.7), beardC=rgba(L.hair,.9);
-      for(let y=Math.floor(hd.y-hr2);y<=hd.y+hr2;y++) for(let x=Math.floor(hd.x-hr2);x<=hd.x+hr2;x++){ const dx=x+.5-hd.x, dy=y+.5-hd.y; if(Math.hypot(dx,dy)>hr2-.5) continue;
-        const back=dx*facing<-hr2*.15; if(!L.bald&&(dy<-hr2*.28||(back&&dy<hr2*.2))) sprPix(x,y,dy<-hr2*.7?hairD:hairC); else if(L.beard&&dy>hr2*.25&&dx*facing>-hr2*.5) sprPix(x,y,beardC); }
-      sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba(f.state==='down'||f.stun>0?[90,30,30]:[20,14,10],1));
-      faceMarks(f,hd,hr2,facing); });
+      // Rotate the face with the spine so a grounded fighter looks up or down at the opponent.
+      const length=Math.hypot(hd.x-ch.x,hd.y-ch.y)||1;
+      const ux=(hd.x-ch.x)/length, uy=(hd.y-ch.y)/length;
+      const facing=g.fx*Math.cos(cam.yaw)+g.fz*Math.sin(cam.yaw)>=0?1:-1;
+      const fx=-uy*facing, fy=ux*facing;
+      const hairC=rgba(L.hair,1), hairD=rgba(L.hair,.7), beardC=rgba(L.hair,.9);
+      for(let y=Math.floor(hd.y-hr2);y<=hd.y+hr2;y++) for(let x=Math.floor(hd.x-hr2);x<=hd.x+hr2;x++){
+        const dx=x+.5-hd.x, dy=y+.5-hd.y;
+        if(Math.hypot(dx,dy)>hr2-.5) continue;
+        const up=dx*ux+dy*uy, front=dx*fx+dy*fy;
+        if(!L.bald&&(up>hr2*.28||(front<-hr2*.15&&up>-hr2*.2))) sprPix(x,y,up>hr2*.7?hairD:hairC);
+        else if(L.beard&&up<-hr2*.25&&front>-hr2*.5) sprPix(x,y,beardC);
+      }
+      sprPix(hd.x+hr2*(fx*.45+ux*.1),hd.y+hr2*(fy*.45+uy*.1),rgba(f.state==='down'||f.stun>0?[90,30,30]:[20,14,10],1));
+      faceMarks(f,hd,hr2,facing);
+    });
   }
   units.sort((a,b)=>b.d-a.d);                                   // farthest first
   const oc=rgba([14,12,16],1);
