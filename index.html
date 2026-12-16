@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.16 · 16 Dec 2026';
+const VER='v1.17 · 16 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -2761,7 +2761,7 @@ let viewMode=0; function cycleView(){}
 let W=0,H=0,PW=384,PH=216,portrait=false,inset={t:0,r:0,b:0,l:0};
 const toHex=c=>'#'+c.map(v=>Math.round(clamp(v,0,255)).toString(16).padStart(2,'0')).join('');
 const LOOK={};
-function applyLook(id,look,glove){ LOOK[id]={skin:look.skin,hair:look.hair,beard:!!look.beard,bald:!!look.bald,trunks:hexRGB(look.trunks),glove:hexRGB(glove)}; }
+function applyLook(id,look,glove){ LOOK[id]={skin:look.skin,hair:look.hair,seed:look.seed,beard:!!look.beard,bald:!!look.bald,trunks:hexRGB(look.trunks),glove:hexRGB(glove)}; }
 function hexRGB(h){ const n=parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255]; }
 function applySize(){
   W=innerWidth; H=innerHeight; portrait=H>W*1.05;
@@ -2834,26 +2834,99 @@ function fitArm(g,sd,target,pole){
   const el=g['el'+sd], hand=g['hnd'+sd];
   fitLimb(g['sh'+sd],el,hand,target,pole,true);
 }
+// The animation follows the strike clock. Keep the support foot in the ring
+// frame even while the upper body turns through a spinning kick.
+function kickPose(f,s){
+  const side=s.def.limb==='FL'?-1:1, knee=/knee/.test(s.key), fly=s.key==='fknee';
+  const push=s.key==='teep'||s.key==='sbk'||s.key==='shsk';
+  const back=s.key==='sbk'||s.key==='shsk';
+  const F={x:f.Fx,y:0,z:f.Fz}, out={x:f.Rx*side,y:0,z:f.Rz*side};
+  const end=s.dw+s.de+(s.dh||s.def.hold), ret=clamp((s.t-end)/(s.dr||s.def.ret*s.tm),0,1);
+  const lift=ease(clamp(s.t/s.dw,0,1))*(1-ease(clamp((ret-.25)/.75,0,1)));
+  const extend=ease(clamp((s.t-s.dw*.94)/s.de,0,1))*(1-ease(clamp(ret/.55,0,1)));
+  const high=s.def.zone==='head', low=s.def.zone==='leg';
+  const air=fly?.31*ease(clamp(s.t/s.dw,0,1))*(1-ease(clamp(ret/.65,0,1))):0;
+  return {F,out,side,knee,fly,push,back,low,high,lift,extend,air};
+}
+function kickLeg(f,g,sd,k){
+  const s=f.strike, H=g['hip'+sd], knee=g['knee'+sd], ankle=g['ank'+sd];
+  const {F,out,side,lift,extend,air}=k;
+  if(s.def.limb!=='F'+sd){
+    const ft=f.limbs['F'+sd];
+    const support=along(along({x:f.x,y:.085,z:f.z},F,side>0?.22:-.11),out,-.15);
+    if(k.fly){
+      support.y+=air*.72;
+      support.x-=F.x*air; support.z-=F.z*air;
+    }
+    const plant=mix3(along(ft,UP,.085),support,s.def.spin?1:lift);
+    fitLimb(H,knee,ankle,plant,along(F,out,-.24),false);
+    return;
+  }
+  // Fold the shin under the thigh first. Unfold toward the target, then
+  // return through the chamber instead of sweeping a straight leg down.
+  const start=s.phase==='ret'?f.pose.rest[s.def.limb]:s.from;
+  fitLimb(H,knee,ankle,along(start,UP,.085),along(F,out,.24),false);
+  const thigh0=unit3(diff3(knee,H)), shin0=unit3(diff3(ankle,knee));
+  const round=!k.knee&&!k.push;
+  const chamber=unit3(along(along(F,out,round?.74:.13),UP,k.low?-.6:k.knee?-.4:k.high?.32:.04));
+  const tuck=unit3(along(along({x:0,y:-1,z:0},F,round?-.98:-.6),out,round?.36:.05));
+  const aim=s.hold?mix3(s.aim,s.hold,.2):s.aim, direction=unit3(diff3(aim,H));
+  let thigh, shin;
+  if(k.knee){
+    const pitch=Math.atan2(direction.y,Math.max(.25,dot3(direction,F)));
+    const angle=clamp(pitch,.12,1.06);
+    thigh={x:F.x*Math.cos(angle),y:Math.sin(angle),z:F.z*Math.cos(angle)};
+    // Keep the heel below the seat even on a high knee.
+    const lower=angle-2.35;
+    shin={x:F.x*Math.cos(lower),y:Math.sin(lower),z:F.z*Math.cos(lower)};
+  }else{
+    const target=along(aim,direction,k.push?-.015:-.09);
+    const pole=along(UP,out,round?1.15:.16);
+    fitLimb(H,knee,ankle,target,pole,false);
+    thigh=unit3(diff3(knee,H)); shin=unit3(diff3(ankle,knee));
+  }
+  const raised=unit3(mix3(chamber,thigh,extend));
+  // Sweep the shin through vertical, including when the two directions
+  // almost oppose one another on a high kick.
+  const pitch=v=>Math.atan2(v.y,dot3(v,F));
+  const angle=lerp(pitch(tuck),pitch(shin),extend);
+  const lateral=lerp(dot3(tuck,out),dot3(shin,out),extend);
+  const arc=Math.sqrt(Math.max(0,1-lateral*lateral));
+  const lower=along({x:F.x*arc*Math.cos(angle),y:arc*Math.sin(angle),z:F.z*arc*Math.cos(angle)},out,lateral);
+  g['knee'+sd]=along(H,unit3(mix3(thigh0,raised,lift)),LEG1);
+  g['ank'+sd]=along(g['knee'+sd],unit3(mix3(shin0,lower,lift)),LEG2);
+}
 function standingRig(f,g){
-  const p=f.pose, s=f.strike, w=strikeWeight(s), kick=s&&isFoot(s.def);
+  const p=f.pose, s=f.strike, w=strikeWeight(s);
+  const kick=s&&isFoot(s.def)?kickPose(f,s):null;
+  g.kick=kick;
   const F={x:p.F?p.F.x:f.Fx,y:0,z:p.F?p.F.z:f.Fz}, R={x:-F.z,y:0,z:F.x};
   const turn=REST_PHI+(f.phi-REST_PHI)*.55;
   let hipAxis=along({x:R.x*Math.cos(turn),y:0,z:R.z*Math.cos(turn)},F,-Math.sin(turn));
   // Transfer weight onto the supporting leg. Both hip sockets turn together.
   let hip=along(p.hip,UP,.105*(1-f.duck)*(1-f.gnp));
   if(kick){
-    const side=s.def.limb==='FL'?-1:1, height=clamp(f.limbs[s.def.limb].y-hip.y,0,.65);
-    hipAxis=unit3(mix3(hipAxis,along(R,along(F,UP,height),side*1.4),w));
-    hip=along(hip,F,.115*w);
+    const {side,out,lift,extend,air}=kick;
+    const drive=kick.knee?.19:kick.back?.15:.12;
+    const roll=unit3(along(along(out,kick.F,1.6),UP,kick.high?.95:.36));
+    hipAxis=unit3(mix3(hipAxis,{x:roll.x*side,y:roll.y*side,z:roll.z*side},w));
+    hip=along(along(hip,kick.F,drive*extend),out,-.08*lift);
+    hip.y+=air-f.hop+.04*w;
   }
   g.hipC=hip; placeBar(g,'hip',hip,hipAxis,.105);
   const punch=s&&!kick?w:0, close=s&&/hook|upper|elbow/i.test(s.key);
   const twist=punch*(s&&s.def.limb==='L'?-1:1);
   const shoulderAxis=unit3(along({x:p.Rc.x,y:0,z:p.Rc.z},F,twist*(close?.95:.38)));
   const chest=along(along(p.sh,UP,-.025),F,punch*(close?.115:.075));
+  if(kick){
+    const tilt=kick.knee?.14:kick.back?.55:kick.high?.43:.23;
+    const lean=along(along(hip,UP,.48),kick.F,-tilt);
+    Object.assign(chest,mix3(chest,lean,w));
+  }
   g.chest=along(hip,unit3(diff3(chest,hip)),clamp(dist3(hip,chest),.475,.535));
   placeBar(g,'sh',g.chest,shoulderAxis,.195);
   const head=along(along(p.head,UP,-.09),F,.04+punch*.04);
+  if(kick) Object.assign(head,mix3(head,along(along(g.chest,UP,.23),kick.F,.045),w));
   g.head=along(g.chest,unit3(diff3(head,g.chest)),clamp(dist3(head,g.chest),.205,.27));
   g.fx=F.x; g.fz=F.z; g.rot=0;
   for(const sd of ['L','R']){
@@ -2880,21 +2953,17 @@ function standingRig(f,g){
         pole=mix3(pole,diff3(elbow,S),w);
       }
     }
-    fitArm(g,sd,target,pole);
-    const key='F'+sd, H=g['hip'+sd], foot=f.limbs[key];
-    let ankle=along(foot,UP,.085), bend=along(along(F,out,.24),UP,.42);
-    if(kick&&s.def.limb===key){
-      if(/^(f?knee)/.test(s.key)){
-        const knee=along(H,unit3(diff3(foot,H)),LEG1);
-        ankle=mix3(ankle,along(along(knee,F,-.18),UP,-.4),w);
-        bend=mix3(bend,diff3(knee,H),w);
-      } else {
-        ankle=along(ankle,unit3(diff3(ankle,H)),-.105*w);
-        bend=along(bend,UP,w);
-      }
+    if(kick&&kick.side===sign&&!kick.knee&&!kick.push){
+      const balance=along(along(S,kick.F,-.39),kick.out,.32);
+      balance.y-=.36;
+      target=mix3(target,balance,kick.extend*.85);
     }
-    ankle.y=Math.max(.08,ankle.y);
-    fitLimb(H,g['knee'+sd],g['ank'+sd],ankle,bend,false);
+    fitArm(g,sd,target,pole);
+    if(kick) kickLeg(f,g,sd,kick);
+    else{
+      const foot=along(f.limbs['F'+sd],UP,.085);
+      fitLimb(g['hip'+sd],g['knee'+sd],g['ank'+sd],foot,along(along(F,out,.24),UP,.42),false);
+    }
   }
 }
 // Keep the same left and right limbs as the fighter turns into the mat frame.
@@ -3054,7 +3123,7 @@ function trackLimbs(f,g){
 }
 function buildFighter(f,g){
   if(game.res&&(game.state==='decisionScene'||game.state==='koScene')) return resultRig(f,g);
-  g.toes=null;
+  g.toes=null; g.kick=null;
   if(f.gpos&&f.gjCur){
     g.fx=f.Fx; g.fz=f.Fz; g.rot=0;
     matRig(f,g);
@@ -3132,15 +3201,107 @@ function sprOutline(col){                                       // one-pixel dar
   for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const i=y*w+x; if(id[i]) continue;
     if((x>0&&id[i-1]===1)||(x<w-1&&id[i+1]===1)||(y>0&&id[i-w]===1)||(y<h-1&&id[i+w]===1)) { u[i]=oc; id[i]=2; } }
 }
-/* damage on screen: bruises come with permanent damage, a cut opens over the brow once the head is marked up, and the
-   face swells in the last rounds. Drawn on fixed spots so the marks do not flicker from frame to frame. */
-const BRU=[[.52,.28],[.18,.46],[.62,-.04],[.06,.14],[.34,.6]], CUT=[[.46,-.38],[.62,-.31]];
-function faceMarks(f,hd,hr2,facing){
-  const p=f.hp?f.hp.head.perm:100; if(p>=80) return;
-  const k=clamp((80-p)/55,0,1), br=rgba([170,56,52],1), dk=rgba([112,32,42],1), cut=rgba([204,34,36],1);
-  const n=Math.round(1+k*4);
-  for(let i=0;i<n;i++){ const m=BRU[i%BRU.length]; sprPix(hd.x+facing*hr2*m[0]*(1+i*.1),hd.y+hr2*m[1]*(1+i*.08),i%2?dk:br); }
-  if(p<58) for(const m of CUT) sprPix(hd.x+facing*hr2*m[0],hd.y+hr2*m[1],cut);
+/* ----- pixel faces: skull, brow, eyes, cheek, nose and jaw in head-local coordinates ----- */
+const PROFILE_FACE=[
+  '......bbbbbbbb.....',
+  '....bbbcccccccb....',
+  '...bbccccccccccb...',
+  '..bbbcccccccccccb..',
+  '..bbbccccccccddcb..',
+  '.abbbccccccccddcb..',
+  '.abbbcccccccccddb..',
+  '.abbbbbcccbcccccb..',
+  '.abbabbbcbbaaaabb..',
+  '.abbccbbbaaaxxxxb..',
+  '.aabcbabbbbcwxxbc..',
+  '.aabcaabbbcccbccb..',
+  '..abcbabbccddccdcc.',
+  '..aabbbbcccccbbaabb',
+  '...aabbcccccbbbc...',
+  '....aabbccbbbbcccb.',
+  '.....aabbbbbaaxxx..',
+  '......aabbbbbbcbb..',
+  '.......aaabbbcccb..',
+  '........aaabbbbb...',
+  '..........aaaaa....'
+];
+const FRONT_FACE=[
+  '......bbbbbbb......',
+  '....bbcccccccbb....',
+  '...bbccccccccccb...',
+  '..abccccddccccccb..',
+  '..abcccddddcccccb..',
+  '..abccddddddccccb..',
+  '..abccccccccccccb..',
+  '..abbbcccccccccbb..',
+  '..abaaaabbcbbaaab..',
+  '.bbaxxxaabcaaxxxab.',
+  '.cabwxwbbccbwxwbab.',
+  '.babbbbcbccbcbbbab.',
+  '.babccdcbddbcccbab.',
+  '..abcccbccccbccba..',
+  '...bcccbbaabbccb...',
+  '...bccbbbbbbbbba...',
+  '...abbbaaxxaaaba...',
+  '....abbcccccbba....',
+  '....abbbcccbbba....',
+  '.....aabbbbbba.....',
+  '.......aaaaa.......'
+];
+
+function drawHead(f,g,L,sk,hd,ch,scale,tag=1){
+  const onMat=tag!==1, view=g.fz*Math.cos(cam.yaw)-g.fx*Math.sin(cam.yaw);
+  const front=view>.78, back=view<-.82, straight=front||back;
+  const grid=straight?FRONT_FACE:PROFILE_FACE;
+  const side=g.fx*Math.cos(cam.yaw)+g.fz*Math.sin(cam.yaw)>=0?1:-1;
+  const size=Math.max(4,scale*.148), seed=L.seed??(L.skin[0]+L.hair[0]);
+  const length=Math.hypot(hd.x-ch.x,hd.y-ch.y);
+  const rotate=onMat&&length>.5;
+  const upX=rotate?(hd.x-ch.x)/length:0, upY=rotate?(hd.y-ch.y)/length:-1;
+  const rightX=-upY*(straight?1:side), rightY=upX*(straight?1:side);
+  const ink=rgba([26,17,20],1), outline=rgba([14,12,16],1);
+  const hurt=f.state==='down'||f.stun>0||f.wob>.5;
+  const colors={a:rgba(sk,.56),b:rgba(sk,.84),c:rgba(sk,1.04),d:rgba(sk,1.22),
+    x:ink,w:hurt?rgba([100,34,38],1):rgba([239,222,194],.97)};
+  const hair=rgba(L.hair,.95), gleam=rgba(L.hair,1.4), roots=rgba(L.hair,.65);
+  const hairline=4+seed%3, width=.8+((seed>>2)%4)*.035;
+  const beardTone=rgba(L.hair,1.24), lip=rgba(sk,.69);
+  const damage=f.hp?f.hp.head.perm:100;
+  const edge=Math.ceil(size*1.35), cx=Math.round(hd.x), cy=Math.round(hd.y);
+  const pixels=SPR.u32, ids=SPR.id, stride=SPR.w;
+  // Sample the same face in every pose. On the mat, outline its rotated silhouette first.
+  for(let pass=onMat?0:1;pass<=1;pass++){
+    for(let dy=-edge;dy<=edge;dy++) for(let dx=-edge;dx<=edge;dx++){
+      const row=Math.round(10-(dx*upX+dy*upY)*10/size);
+      if(row<0||row>=grid.length) continue;
+      const jaw=row>13?1+(row-13)*((seed>>4)%3-1)*.025:1;
+      const col=Math.round(9+(dx*rightX+dy*rightY)*9/(width*size*jaw));
+      const tone=grid[row][col];
+      if(!tone||tone==='.') continue;
+      const i=(cy+dy)*stride+cx+dx;
+      if(!pass){
+        pixels[i-1]=pixels[i+1]=pixels[i-stride]=pixels[i+stride]=outline;
+        ids[i-1]=ids[i+1]=ids[i-stride]=ids[i+stride]=2;
+        continue;
+      }
+      const temple=straight?Math.abs(col-9):12-col;
+      const fringe=(seed%4===1&&col<9?1:0)+(temple>4?1:0);
+      const scalp=back?row<15:row<hairline+fringe||(temple>5&&row<9)||(!front&&col<4&&row<14);
+      const beard=straight?Math.abs(col-9):Math.max(0,14-col);
+      let color=back?colors.b:colors[tone];
+      if(!L.bald&&scalp) color=row<2||row===3&&(col+seed)%5===0?gleam:row>6?roots:hair;
+      else if(!back&&L.beard&&row>12&&row>=17-Math.min(4,beard*.65)&&tone!=='x'){
+        color=row>18?roots:tone==='c'?beardTone:hair;
+        if(row===17&&beard<2) color=lip;
+      }
+      if(!back&&damage<80){
+        const cheek=straight?13:12;
+        if(Math.abs(col-cheek)+Math.abs(row-12)<1+(80-damage)/30) color=rgba([142,49,52],1);
+        if(damage<58&&row===7&&Math.abs(col-cheek)<2) color=rgba([204,34,36],1);
+      }
+      pixels[i]=color; ids[i]=tag;
+    }
+  }
 }
 // The feet follow the shins when kicking or kneeling. A planted sole rests on the floor.
 function toePoint(f,g,sd){
@@ -3148,8 +3309,16 @@ function toePoint(f,g,sd){
   if(g.toes) return g.toes[sd];
   const shin=unit3(diff3(ankle,g['knee'+sd]));
   let dir={x:g.fx,y:-.3,z:g.fz};
-  if(f.strike&&f.strike.def.limb==='F'+sd&&!/knee/.test(f.strike.key)){
-    dir=mix3(dir,shin,strikeWeight(f.strike));
+  if(g.kick){
+    const k=g.kick;
+    dir=along(k.F,UP,-.3);
+    if(f.strike.def.limb==='F'+sd){
+      const foot=k.push?unit3(along(UP,k.F,.35)):shin;
+      dir=mix3(dir,mix3({x:0,y:-1,z:0},foot,k.extend),k.lift);
+    }else{
+      const angle=k.lift*(k.knee?.35:k.push?.7:1.85);
+      dir=along(along({x:0,y:-.3,z:0},k.F,Math.cos(angle)),k.out,-Math.sin(angle));
+    }
   }
   if(f.gpBlend>0||f.fall>0||f.gnp>0){
     const flat=clamp((g.hipC.y-g.chest.y+.42)*2.5,0,1);
@@ -3201,25 +3370,7 @@ function drawFighter(f,g){
   /* ribs and flanks bruise from body work */
   { const bp=f.hp?f.hp.body.perm:100; if(bp<80&&S>20){ const c=rgba([150,60,56],1), n=Math.round(clamp((80-bp)/20,0,3)); for(let i=0;i<n;i++){ const q=V2lerp(hc,ch,.34+i*.14); sprPix(q.x+fw*r(.062),q.y,c); } } }
   leg(nearLeg?'L':'R',1.04);
-  // head with hair, beard, eye and nose facing the opponent
-  const hr2=r(.108)/(f.bulk||1), facing=(proj({x:g.head.x+(g.fx||0),y:g.head.y,z:g.head.z+(g.fz||0)},{}).x-pts.head.x)>=0?1:-1;
-  sprCap(hd.x,hd.y,hd.x,hd.y,hr2,0,sk,1.02);
-  const hairC=rgba(L.hair,1), hairD=rgba(L.hair,.7), beardC=rgba(L.hair,.9);
-  for(let y=Math.floor(hd.y-hr2-1);y<=hd.y+hr2+1;y++) for(let x=Math.floor(hd.x-hr2-1);x<=hd.x+hr2+1;x++){
-    const dx=x+.5-hd.x, dy=y+.5-hd.y, d=Math.hypot(dx,dy); if(d>hr2) continue;
-    const back=front?Math.abs(dx)>hr2*.78:dx*facing<-hr2*.15;
-    if(!L.bald&&(dy<-hr2*.28||(back&&dy<hr2*.2))) sprPix(x,y,dy<-hr2*.7?hairD:hairC);
-    else if(L.beard&&dy>hr2*.25&&(front||dx*facing>-hr2*.5)) sprPix(x,y,beardC);
-  }
-  if(front){
-    for(const side of [-1,1]) sprPix(hd.x+side*hr2*.38,hd.y-hr2*.08,rgba([20,14,10],1));
-    sprPix(hd.x,hd.y+hr2*.17,rgba(sk,.75));
-  }else{
-    sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba([20,14,10],1));
-    sprPix(hd.x+facing*(hr2-.5),hd.y+hr2*.15,rgba(sk,.75));
-  }
-  faceMarks(f,hd,hr2,facing);
-  if(f.state==='down'||f.stun>0||f.wob>.5){ sprPix(hd.x+facing*hr2*.45,hd.y-hr2*.1,rgba([90,30,30],1)); }
+  drawHead(f,g,L,sk,hd,ch,S);
   if(front) arm(sL,1);
   arm(sN,1.06);
   if(L.mic){ const hn=P2('hndR'); sprCap(hn.x,hn.y-r(.02),hn.x,hn.y-r(.11),r(.022),r(.03),[30,30,36],1); }
@@ -3267,24 +3418,7 @@ function drawTangle(list){
     const hc=P2('hipC'), ch=P2('chest'), hl=P2('hipL'), hr=P2('hipR'), sl=P2('shL'), sr=P2('shR'), nk=P2('neck'), hd=P2('head');
     add(D(['hipC','chest']),[[hc.x,hc.y,ch.x,ch.y,r(.12),r(.14),sk],[sl.x,sl.y,sr.x,sr.y,r(.074),r(.074),sk],[nk.x,nk.y,hd.x,hd.y,r(.055),r(.055),sk,.95]]);
     add(D(['hipC']),[[hl.x,hl.y,hr.x,hr.y,r(.12),r(.12),L.trunks]]);
-    const hr2=r(.108)/(f.bulk||1);
-    add(D(['head'])-.02,[[hd.x,hd.y,hd.x,hd.y,hr2,0,sk,1.02]],()=>{
-      // Rotate the face with the spine so a grounded fighter looks up or down at the opponent.
-      const length=Math.hypot(hd.x-ch.x,hd.y-ch.y)||1;
-      const ux=(hd.x-ch.x)/length, uy=(hd.y-ch.y)/length;
-      const facing=g.fx*Math.cos(cam.yaw)+g.fz*Math.sin(cam.yaw)>=0?1:-1;
-      const fx=-uy*facing, fy=ux*facing;
-      const hairC=rgba(L.hair,1), hairD=rgba(L.hair,.7), beardC=rgba(L.hair,.9);
-      for(let y=Math.floor(hd.y-hr2);y<=hd.y+hr2;y++) for(let x=Math.floor(hd.x-hr2);x<=hd.x+hr2;x++){
-        const dx=x+.5-hd.x, dy=y+.5-hd.y;
-        if(Math.hypot(dx,dy)>hr2-.5) continue;
-        const up=dx*ux+dy*uy, front=dx*fx+dy*fy;
-        if(!L.bald&&(up>hr2*.28||(front<-hr2*.15&&up>-hr2*.2))) sprPix(x,y,up>hr2*.7?hairD:hairC);
-        else if(L.beard&&up<-hr2*.25&&front>-hr2*.5) sprPix(x,y,beardC);
-      }
-      sprPix(hd.x+hr2*(fx*.45+ux*.1),hd.y+hr2*(fy*.45+uy*.1),rgba(f.state==='down'||f.stun>0?[90,30,30]:[20,14,10],1));
-      faceMarks(f,hd,hr2,facing);
-    });
+    add(D(['head'])-.02,[],()=>drawHead(f,g,L,sk,hd,ch,S,tag));
   }
   units.sort((a,b)=>b.d-a.d);                                   // farthest first
   const oc=rgba([14,12,16],1);
@@ -3310,6 +3444,7 @@ function drawArena(){
     if(x<-4||x>PW+4) continue;
     g.fillStyle='rgb('+p.c.map(v=>Math.round(Math.min(255,v*(.82+p.row*.07)))).join(',')+')'; g.fillRect(x,rowY+3-bob,4,6);
     g.fillStyle='rgb('+p.skin.map(v=>Math.round(Math.min(255,v*(1.02+p.row*.05)))).join(',')+')'; g.fillRect(x+1,rowY-bob,2,3);
+    g.fillStyle='#241d29'; g.fillRect(x+1,rowY-bob,2,1);
     if(p.phone&&Math.sin(game.t*3+p.ph*9)>.97){ g.fillStyle='#fff'; g.fillRect(x+1,rowY-3,2,2); }
   }
   // overhead lights
@@ -3753,6 +3888,23 @@ addEventListener('keydown',e=>{ if(typing(e)) return; if((e.code==='Space'||e.co
 const WCROWD=(()=>{ const R=(s=>()=>{ s=(s*16807)%2147483647; return s/2147483647; })(11), a=[];
   for(let i=0;i<300;i++){ const side=R()<.5?-1:1; a.push({x:side*(1.9+R()*5),z:-16+R()*20,c:R()<.15?[230,230,235]:hsl2rgb(R()*360,.55,.4+R()*.15),skin:[[230,190,160],[200,150,115],[150,105,75],[100,70,50]][Math.floor(R()*4)],ph:R()*6.28,phone:R()<.12,arm:R()<.35}); }
   return a.sort((p,q)=>p.z-q.z); })();
+// Spectators face the aisle. Render the small set of heads once at sprite resolution.
+const fanHeads=new Map();
+function fanHead(p){
+  const side=p.x<0?1:-1, style=Math.floor(p.ph)%3;
+  const key=side*(p.skin[0]*3+style);
+  if(!fanHeads.has(key)){
+    const face=document.createElement('canvas');
+    face.width=face.height=25;
+    const look={hair:style===1?[97,63,38]:[35,28,33],beard:style===2,seed:style};
+    sprBegin(25,25);
+    drawHead({},{fx:side,fz:0},look,p.skin,{x:12,y:12},{x:12,y:24},68);
+    sprOutline([23,19,26]);
+    face.getContext('2d').putImageData(SPR.img,0,0);
+    fanHeads.set(key,face);
+  }
+  return fanHeads.get(key);
+}
 const WALKER={g:null};                                                      // kept out of the game state so it is not sent online
 function drawWalkout(raw){
   if(!WALKER.g) WALKER.g=mkRig();
@@ -3775,7 +3927,10 @@ function drawWalkout(raw){
   const items=[];
   for(const p of WCROWD){ const zz=((p.z-z)%22+22)%22+z-19; if(zz>z+.6) continue; items.push({v:cam.cz-zz,fn:()=>{ const b=q(p.x,0,zz); if(b.s<2||b.s>cam.S*1.15) return; const s=b.s, hgt=s*1.62, bw=Math.max(2,s*.36), bob=Math.max(0,Math.sin(game.t*7+p.ph))*s*.06, top=b.y-hgt-bob;
       g.fillStyle='rgb('+p.c.join(',')+')'; g.fillRect(b.x-bw/2,top+hgt*.2,bw,hgt*.42);
-      g.fillStyle='rgb('+p.skin.join(',')+')'; g.fillRect(b.x-bw*.3,top,bw*.6,hgt*.17);
+      const size=Math.max(4,Math.round(hgt*.21));
+      g.fillStyle='rgb('+p.skin.join(',')+')';
+      g.fillRect(b.x-bw*.14,top+hgt*.13,bw*.28,hgt*.075);
+      g.drawImage(fanHead(p),Math.round(b.x-size/2),Math.round(top),size,size);
       if(p.arm){ g.fillRect(b.x+(p.x>0?-1:1)*bw*.55,top-hgt*.12-Math.sin(game.t*9+p.ph)*s*.05,Math.max(1,bw*.2),hgt*.34); }
       if(p.phone&&Math.sin(game.t*2+p.ph*5)>.3){ g.fillStyle='#ffffff'; g.fillRect(b.x-1,top-hgt*.16,Math.max(2,s*.05),Math.max(2,s*.07)); } }}); }
   for(const sx of [-1.45,1.45]) for(let k=Math.ceil(far);k<near-1;k++){ items.push({v:cam.cz-k-.5,fn:()=>{ const a=q(sx,0,k), b=q(sx,0,k+1), at=q(sx,.95,k), bt=q(sx,.95,k+1);
@@ -4944,7 +5099,7 @@ const SCLOOK={
 for(const k in SCLOOK) LOOK['SC'+k.toUpperCase()]=SCLOOK[k];
 function scCastYou(){
   const sk=SKINS[STORY.skin]||SKINS.fair, hr=HAIRS[STORY.hair]||HAIRS.black;
-  LOOK.SCYOU={skin:sk,hair:hr,beard:STORY.beard,bald:STORY.bald,trunks:[20,20,26],glove:sk,shirt:[52,86,160],pants:[30,32,42],shoe:[14,14,18]};
+  LOOK.SCYOU={skin:sk,hair:hr,seed:7,beard:STORY.beard,bald:STORY.bald,trunks:[20,20,26],glove:sk,shirt:[52,86,160],pants:[30,32,42],shoe:[14,14,18]};
 }
 function drawStoryScene(raw){
   if(!SN) return; const g=PX, T=SN.T, line=SN.lines[SN.i]||['',''];
