@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.17 · 16 Dec 2026';
+const VER='v1.18 · 16 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -2761,7 +2761,16 @@ let viewMode=0; function cycleView(){}
 let W=0,H=0,PW=384,PH=216,portrait=false,inset={t:0,r:0,b:0,l:0};
 const toHex=c=>'#'+c.map(v=>Math.round(clamp(v,0,255)).toString(16).padStart(2,'0')).join('');
 const LOOK={};
-function applyLook(id,look,glove){ LOOK[id]={skin:look.skin,hair:look.hair,seed:look.seed,beard:!!look.beard,bald:!!look.bald,trunks:hexRGB(look.trunks),glove:hexRGB(glove)}; }
+// Appearance is derived from permanent fighter IDs, independent of corner and ranking.
+function lookSeed(id){
+  let h=2166136261;
+  for(const ch of String(id)) h=Math.imul(h^ch.charCodeAt(0),16777619);
+  return (h^(h>>>16))>>>0;
+}
+function applyLook(id,look,glove){
+  LOOK[id]={skin:look.skin,hair:look.hair,beard:!!look.beard,bald:!!look.bald,
+    trunks:hexRGB(look.trunks),glove:hexRGB(glove),features:fighterFeatures(look.key||look.seed)};
+}
 function hexRGB(h){ const n=parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255]; }
 function applySize(){
   W=innerWidth; H=innerHeight; portrait=H>W*1.05;
@@ -3249,34 +3258,136 @@ const FRONT_FACE=[
   '.......aaaaa.......'
 ];
 
+/* ----- individual fighter portraits ----- */
+// Hair profiles run from the back of the head to the forehead, in sprite pixels.
+const CUTS={
+  crop:    [4,2,1,0,0,-1,-1,-1,-1,-1,-1,-1,-1,0,0,1,1,2,5],
+  sweep:   [4,2,1,0,-1,-1,-2,-3,-3,-3,-4,-4,-4,-4,-3,-3,-2,-1,0,1],
+  curls:   [2,0,-1,-3,-2,-4,-4,-3,-5,-4,-4,-5,-3,-4,-3,-4,-2,-2,0,1],
+  highTop: [4,1,-3,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-4,-3,1,4],
+  part:    [3,1,0,-1,-2,-2,-2,-2,-2,-2,-1,-2,-2,-2,-1,0,0,1,3],
+  spikes:  [3,1,0,-3,-2,-1,-4,-3,-2,-4,-3,-2,-3,-4,-2,-1,-3,0,3],
+  buzz:    [7,5,3,2,1,1,0,0,0,0,0,0,0,1,1,2,3,5,7],
+  locks:   [2,0,-2,-1,-3,-2,-3,-4,-3,-4,-3,-3,-2,-3,-2,-1,-2,0,2],
+  crest:   [1,-1,-1,-2,-2,-3,-3,-3,-4,-4,-4,-4,-3,-3,-2,-1,0,2,4],
+  knot:    [4,2,1,0,-1,-1,-1,-1,-2,-2,-2,-1,-1,-1,0,0,1,2,4]
+};
+const SIGNATURE={
+  ANN:'part',REF:'buzz',SCBLACK:'part',SCNORA:'locks',SCRUTH:'knot',SCCLAV:'crop',
+  arata:'part',rivera:'crest',nurlan:'knot',gallag:'curls',duarte:'sweep',
+  demir:'buzz',kirby:'spikes',petren:'part',mensah:'highTop',volkov:'crop',
+  salgad:'curls',park:'sweep',brooks:'highTop',thors:'knot',fifita:'locks',
+  lindq:'part',haddad:'buzz',ferrei:'crest',varga:'sweep',santos:'locks',
+  benali:'curls',walsh:'spikes',bendor:'sweep',lambert:'crop',moala:'knot',
+  nystr:'crest',ward:'buzz',pavlov:'crop',renner:'spikes',semenov:'part'
+};
+function fighterFeatures(key){
+  const seed=lookSeed(key), cuts=Object.keys(CUTS);
+  const cut=Object.hasOwn(SIGNATURE,key)?SIGNATURE[key]:cuts[seed%cuts.length];
+  const part=(shift,mask)=>(seed>>>shift)&mask;
+  return {cut,width:.76+part(4,7)*.029,height:.94+part(7,3)*.045,definition:part(2,3),
+    jaw:(part(9,3)-1.5)*.029, nose:part(11,3), eyes:part(13,3), brow:part(15,3),
+    mouth:part(17,3), beard:part(19,3), shoulders:.92+part(21,7)*.025,
+    waist:.9+part(24,7)*.033, arms:.91+part(27,7)*.026, legs:.94+part(30,3)*.045};
+}
+function hairPixel(cut,x,y,front,back){
+  const d=Math.abs(x-9);
+  if(cut==='knot'){
+    const dx=x-(front?9:2), dy=y+3;
+    if(dx*dx+dy*dy<11) return dy<0?'h':'r';
+  }
+  const top=cut==='crest'&&front?Math.max(-4,d*2-9):CUTS[cut][x];
+  if(top==null||y<top) return '';
+  const temple=front?d>5:x<6;
+  let edge=temple?9:5;
+  if(cut==='buzz'||cut==='crest'||cut==='highTop') edge=temple?6:4;
+  if(cut==='sweep') edge=temple?8:Math.round(6-(x-5)*.3);
+  if(cut==='part') edge=4+Math.round(Math.abs(x-12)*.35);
+  if(cut==='spikes'||cut==='curls') edge+=x%3-1;
+  if(cut==='locks') edge=temple?14+x%4:6+x%3;
+  if(!front&&x<4) edge=cut==='locks'?17+x%3:12;
+  if(back) edge=cut==='locks'?17+x%3:14;
+  if(y>=edge||y>7&&d>7&&cut!=='locks') return '';
+  const line=(x+y*2)%7;
+  if(cut==='locks') return (x+Math.floor(y/4))%3===0?'r':y<top+3?'h':'k';
+  if(cut==='part'&&x+Math.floor(y/3)===12) return 'r';
+  if(cut==='curls'&&(x*5+y*3)%7===0) return 'h';
+  if(y===top+1||y<3&&line===1&&cut!=='buzz') return 'h';
+  return y>edge-3?'r':'k';
+}
+// Build the small color-index maps once per look. Facial injuries and lighting
+// can then change every frame without rebuilding the portrait.
+function faceMap(L,front,back){
+  const v=L.features, grid=front?FRONT_FACE:PROFILE_FACE, rows=[];
+  for(let y=-6;y<=22;y++){
+    let line='';
+    for(let x=-3;x<=20;x++){
+      const hair=L.bald?'':hairPixel(v.cut,x,y,front,back);
+      if(hair){ line+=hair; continue; }
+      let u=x, row=y;
+      const side=x<9?-1:1;
+      if(y>=8&&y<=11){
+        if(front&&x>2&&x<16) u+=side*(v.eyes===0?1:v.eyes===3?-1:0);
+        if(!front&&x>9&&x<16) u+=v.eyes===0?1:0;
+        if(v.brow===1&&y===8||v.brow===3&&y===8&&Math.abs(x-9)>4) row=9;
+      }
+      if(y>=11&&y<=14){
+        if(!front&&x>=15){
+          if(v.nose===0||y===13&&v.nose===1) u++;
+          if(v.nose===3&&y===12) u--;
+        }
+        if(front&&Math.abs(x-9)<4&&v.nose===2) u-=side;
+        if(v.nose===1&&y===12) row=13;
+      }
+      if(y===16&&front&&Math.abs(x-9)<4&&v.mouth>1) u-=side;
+      let tone=grid[row]?.[u]||'.';
+      if(back&&tone!=='.') tone=x<5?'a':'b';
+      if(!back&&tone!=='.'){
+        if(v.brow===2&&y===9&&tone==='x') tone='a';
+        if(y===17&&v.mouth===0&&tone==='c') tone='b';
+        const chin=front?Math.abs(x-9):Math.abs(14-x);
+        if(L.beard&&y>=12&&tone!=='x'){
+          const goatee=v.beard===1, stubble=v.beard===2;
+          if(y===15&&chin<4) tone='k';
+          if(y>=17-Math.min(4,chin*.65)&&(!goatee||chin<4)){
+            tone=stubble?'s':y>18?'r':(x+y)%4===0?'h':'k';
+            if(y===17&&chin<2) tone='a';
+          }
+        }
+      }
+      if(L.beard&&v.beard===3&&y>=20&&Math.abs(x-(front?9:12))<25-y) tone=y===20?'k':'r';
+      line+=tone;
+    }
+    rows.push(line);
+  }
+  return rows;
+}
 function drawHead(f,g,L,sk,hd,ch,scale,tag=1){
   const onMat=tag!==1, view=g.fz*Math.cos(cam.yaw)-g.fx*Math.sin(cam.yaw);
-  const front=view>.78, back=view<-.82, straight=front||back;
-  const grid=straight?FRONT_FACE:PROFILE_FACE;
-  const side=g.fx*Math.cos(cam.yaw)+g.fz*Math.sin(cam.yaw)>=0?1:-1;
-  const size=Math.max(4,scale*.148), seed=L.seed??(L.skin[0]+L.hair[0]);
-  const length=Math.hypot(hd.x-ch.x,hd.y-ch.y);
+  const back=view<-.82, front=view>.78||back;
+  const side=front||g.fx*Math.cos(cam.yaw)+g.fz*Math.sin(cam.yaw)>=0?1:-1;
+  if(!L.features) L.features=fighterFeatures(L.seed??f.id);
+  const v=L.features, key=back?'rear':front?'frontFace':'profile';
+  const grid=L[key]||(L[key]=faceMap(L,front,back));
+  const size=Math.max(4,scale*.143), length=Math.hypot(hd.x-ch.x,hd.y-ch.y);
   const rotate=onMat&&length>.5;
   const upX=rotate?(hd.x-ch.x)/length:0, upY=rotate?(hd.y-ch.y)/length:-1;
-  const rightX=-upY*(straight?1:side), rightY=upX*(straight?1:side);
-  const ink=rgba([26,17,20],1), outline=rgba([14,12,16],1);
+  const rightX=-upY*side, rightY=upX*side;
   const hurt=f.state==='down'||f.stun>0||f.wob>.5;
+  const highlight=L.hair.map(c=>c*1.25+18);
   const colors={a:rgba(sk,.56),b:rgba(sk,.84),c:rgba(sk,1.04),d:rgba(sk,1.22),
-    x:ink,w:hurt?rgba([100,34,38],1):rgba([239,222,194],.97)};
-  const hair=rgba(L.hair,.95), gleam=rgba(L.hair,1.4), roots=rgba(L.hair,.65);
-  const hairline=4+seed%3, width=.8+((seed>>2)%4)*.035;
-  const beardTone=rgba(L.hair,1.24), lip=rgba(sk,.69);
-  const damage=f.hp?f.hp.head.perm:100;
-  const edge=Math.ceil(size*1.35), cx=Math.round(hd.x), cy=Math.round(hd.y);
+    x:rgba([26,17,20],1),w:hurt?rgba([100,34,38],1):rgba([239,222,194],.97),
+    k:rgba(L.hair,.94),h:rgba(highlight,1),r:rgba(L.hair,.58),s:rgba(sk,.46)};
+  const damage=f.hp?f.hp.head.perm:100, outline=rgba([14,12,16],1);
+  const edge=Math.ceil(size*1.9), cx=Math.round(hd.x), cy=Math.round(hd.y);
   const pixels=SPR.u32, ids=SPR.id, stride=SPR.w;
-  // Sample the same face in every pose. On the mat, outline its rotated silhouette first.
   for(let pass=onMat?0:1;pass<=1;pass++){
     for(let dy=-edge;dy<=edge;dy++) for(let dx=-edge;dx<=edge;dx++){
-      const row=Math.round(10-(dx*upX+dy*upY)*10/size);
-      if(row<0||row>=grid.length) continue;
-      const jaw=row>13?1+(row-13)*((seed>>4)%3-1)*.025:1;
-      const col=Math.round(9+(dx*rightX+dy*rightY)*9/(width*size*jaw));
-      const tone=grid[row][col];
+      const row=Math.round(10-(dx*upX+dy*upY)*10/(size*v.height));
+      if(row< -6||row>22) continue;
+      const jaw=1+Math.max(0,row-13)*v.jaw;
+      const col=Math.round(9+(dx*rightX+dy*rightY)*9/(v.width*size*jaw));
+      const tone=grid[row+6][col+3];
       if(!tone||tone==='.') continue;
       const i=(cy+dy)*stride+cx+dx;
       if(!pass){
@@ -3284,18 +3395,14 @@ function drawHead(f,g,L,sk,hd,ch,scale,tag=1){
         ids[i-1]=ids[i+1]=ids[i-stride]=ids[i+stride]=2;
         continue;
       }
-      const temple=straight?Math.abs(col-9):12-col;
-      const fringe=(seed%4===1&&col<9?1:0)+(temple>4?1:0);
-      const scalp=back?row<15:row<hairline+fringe||(temple>5&&row<9)||(!front&&col<4&&row<14);
-      const beard=straight?Math.abs(col-9):Math.max(0,14-col);
-      let color=back?colors.b:colors[tone];
-      if(!L.bald&&scalp) color=row<2||row===3&&(col+seed)%5===0?gleam:row>6?roots:hair;
-      else if(!back&&L.beard&&row>12&&row>=17-Math.min(4,beard*.65)&&tone!=='x'){
-        color=row>18?roots:tone==='c'?beardTone:hair;
-        if(row===17&&beard<2) color=lip;
+      let color=colors[tone];
+      // Keep a small eye highlight when a distant head is sampled below sprite resolution.
+      if(!back&&!hurt&&row===10&&tone==='x'&&size<12){
+        const eye=front?Math.abs(col-9):col;
+        if(eye===(front?3:13)) color=rgba([186,157,131],1);
       }
       if(!back&&damage<80){
-        const cheek=straight?13:12;
+        const cheek=front?13:12;
         if(Math.abs(col-cheek)+Math.abs(row-12)<1+(80-damage)/30) color=rgba([142,49,52],1);
         if(damage<58&&row===7&&Math.abs(col-cheek)<2) color=rgba([204,34,36],1);
       }
@@ -3329,6 +3436,83 @@ function toePoint(f,g,sd){
   const toe=along(ankle,unit3(dir),.175);
   toe.y=Math.max(.033,toe.y); return toe;
 }
+/* ----- body contours shared by standing and ground poses ----- */
+// Caps are grouped by bone so the mat renderer can sort them independently.
+function bodyParts(f,g,L,sk,P2,r,ox,oy){
+  const v=L.features||(L.features=fighterFeatures(L.seed??f.id));
+  const shirt=L.shirt||sk, pants=L.pants, cloth=pants||L.trunks;
+  const arm=r(.062*v.arms), leg=r(.085*v.legs), glove=r(.064)/(f.bulk||1);
+  const parts={};
+  const cap=(a,b,ra,rb,c,t=1)=>[a.x,a.y,b.x,b.y,ra,rb,c,t];
+  for(const sd of ['L','R']){
+    const a=P2('sh'+sd), e=P2('el'+sd), w=P2('wr'+sd), hand=P2('hnd'+sd);
+    const biceps=V2lerp(a,e,.49), forearm=V2lerp(e,w,.32), cuff=V2lerp(w,hand,.25);
+    const hip=P2('hip'+sd), knee=P2('knee'+sd), ankle=P2('ank'+sd);
+    const hem=V2lerp(hip,knee,.43), calf=V2lerp(knee,ankle,.32);
+    const toe=proj(toePoint(f,g,sd),{}); toe.x-=ox; toe.y-=oy;
+    const upper=arm*(L.shirt?1.13:1);
+    parts[sd]={
+      upper:[cap(a,biceps,upper*1.16,upper,shirt),cap(biceps,e,upper,arm*.69,shirt,.98)],
+      fore:[cap(e,forearm,arm*.7,arm*.81,sk),cap(forearm,w,arm*.81,arm*.51,sk)],
+      fist:[cap(w,cuff,glove*.64,glove*.76,L.glove,.72),cap(cuff,hand,glove*.8,glove,L.glove,1.12)],
+      thigh:[cap(hem,knee,leg*.93,leg*.72,pants||sk),cap(hip,hem,leg*1.06,leg,cloth)],
+      shin:[cap(knee,calf,leg*.68,leg*.76,pants||sk),cap(calf,ankle,leg*.76,leg*(pants?.57:.44),pants||sk),
+            cap(ankle,toe,r(.042),r(.033),L.shoe||sk,.94)]
+    };
+  }
+  const sl=P2('shL'), sr=P2('shR'), ch=P2('chest'), neck=P2('neck'), hd=P2('head');
+  const hl=P2('hipL'), hr=P2('hipR'), hc=P2('hipC');
+  const shoulder=r(.074*v.shoulders), waist=r(.081*v.waist);
+  parts.torso=[cap(hc,ch,r(.102*v.waist),r(.118),shirt),
+    cap(sl,sr,shoulder,shoulder,shirt),cap(neck,sl,r(.058),shoulder,shirt),cap(neck,sr,r(.058),shoulder,shirt),
+    cap(neck,hd,r(.061),r(.051),sk,.93)];
+  const left=V2lerp(hl,ch,.18), right=V2lerp(hr,ch,.18);
+  parts.belt=[cap(hl,hr,waist,waist,cloth)];
+  if(!pants) parts.belt.push(cap(V2lerp(left,right,-.2),V2lerp(left,right,1.2),r(.022),r(.022),cloth,.68));
+  return parts;
+}
+function paintCaps(caps,tone=1,tag=1){
+  for(const c of caps) sprCap(c[0],c[1],c[2],c[3],c[4],c[5],c[6],c[7]*tone,tag);
+}
+// Shade the chest and abdomen in coordinates along the spine. The chest widens
+// when seen head-on and narrows as the shoulders rotate into profile.
+function drawTorso(P2,g,L,sk,r,S,tag=1){
+  const hip=P2('hipC'), ch=P2('chest'), sl=P2('shL'), sr=P2('shR');
+  const length=Math.hypot(ch.x-hip.x,ch.y-hip.y);
+  if(length<S*.16) return;
+  const ux=(ch.x-hip.x)/length, uy=(ch.y-hip.y)/length;
+  const span=Math.abs((sr.x-sl.x)*uy-(sr.y-sl.y)*ux);
+  const turn=clamp(span/(S*.39),0,1), v=L.features;
+  const chest=r((.113+.065*turn)*v.shoulders), waist=r((.096+.034*turn)*v.waist);
+  const view=g.fz*Math.cos(cam.yaw)-g.fx*Math.sin(cam.yaw);
+  const center=clamp((g.fx*Math.cos(cam.yaw)+g.fz*Math.sin(cam.yaw))*.94,-.94,.94);
+  const skin=L.shirt||sk, shadow=rgba(skin,.67), shade=rgba(skin,.83), mid=rgba(skin,1), light=rgba(skin,1.12);
+  const groove=rgba(skin,.87+v.definition*.027), ridge=rgba(skin,1.095-v.definition*.017);
+  const pad=Math.ceil(Math.max(chest,waist))+1;
+  const x0=Math.floor(Math.min(ch.x,hip.x))-pad, x1=Math.ceil(Math.max(ch.x,hip.x))+pad;
+  const y0=Math.floor(Math.min(ch.y,hip.y))-pad, y1=Math.ceil(Math.max(ch.y,hip.y))+pad;
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+    const dx=x+.5-hip.x, dy=y+.5-hip.y, t=(dx*ux+dy*uy)/length;
+    if(t<.06||t>1) continue;
+    const width=lerp(waist,chest,ease(clamp((t-.28)/.54,0,1)));
+    const u=(dy*ux-dx*uy)/width, side=Math.abs(u);
+    if(side>1) continue;
+    let c=u>.76?shadow:u>.36||u<-.92?shade:u<-.42?light:mid;
+    if(!L.shirt&&view>-.55&&S>35){
+      const d=Math.abs(u-center), pec=.63+.09*d*d;
+      if(t>pec){
+        if(d<.045||t<pec+.035) c=shade;
+        else if(t>.76&&t<.96&&d<.68) c=light;
+      }else if(d<.45&&t>.22&&t<.62){
+        const band=(t-.21+d*d*.18)*7.6;
+        if(d<.046||band%1<.15&&d<.33) c=groove;
+        else if(d<.33&&band%1>.58) c=ridge;
+      }else if(d>.59&&d<.7&&t>.28&&t<.56) c=shade;
+    }
+    const i=y*SPR.w+x;
+    SPR.u32[i]=c; SPR.id[i]=tag;
+  }
+}
 /* draw one fighter as a pixel sprite */
 function drawFighter(f,g){
   const L=LOOK[f.id]||{skin:[200,150,110],hair:[30,20,15],trunks:[50,100,200],glove:[30,40,70]};
@@ -3341,35 +3525,25 @@ function drawFighter(f,g){
   const front=g.toes&&g.fz*Math.cos(cam.yaw)-g.fx*Math.sin(cam.yaw)>.82;
   const skin=L.skin, far=.8, hurt=clamp((100-f.health)/80,0,1);
   const sk=[skin[0]*(1+.12*hurt),skin[1]*(1-.1*hurt),skin[2]*(1-.12*hurt)];
-  const shirt=L.shirt||sk, pants=L.pants;
-  const arm=(s,tone)=>{ const a=P2('sh'+s),e=P2('el'+s),w=P2('wr'+s),hn=P2('hnd'+s); sprCap(a.x,a.y,e.x,e.y,r(.069)*(L.shirt?1.1:1),r(.05)*(L.shirt?1.1:1),shirt,tone); sprCap(e.x,e.y,w.x,w.y,r(.05),r(.04),sk,tone); sprCap(hn.x,hn.y,hn.x,hn.y,r(.07)/(f.bulk||1)*1.05,0,L.glove,tone*1.15); };
-  const leg=(s,tone)=>{ const hp=P2('hip'+s),kn=P2('knee'+s),an=P2('ank'+s);
-    sprCap(hp.x,hp.y,kn.x,kn.y,r(.085)*(pants?1.05:1),r(.06)*(pants?1.1:1),pants||sk,tone); sprCap(kn.x,kn.y,an.x,an.y,r(.058)*(pants?1.1:1),r(.04)*(pants?1.25:1),pants||sk,tone);
-    const tdir=proj(toePoint(f,g,s),{});
-    sprCap(an.x,an.y+1,tdir.x-ox,tdir.y-oy,r(.035),r(.03),L.shoe||sk,tone*.95);
-    if(!pants){ const sh=V2lerp(hp,kn,.5); sprCap(hp.x,hp.y,sh.x,sh.y,r(.105),r(.095),L.trunks,tone); } };       // shorts leg
+  const parts=bodyParts(f,g,L,sk,P2,r,ox,oy);
+  const arm=(s,tone)=>{
+    paintCaps(parts[s].upper,tone); paintCaps(parts[s].fore,tone); paintCaps(parts[s].fist,tone);
+  };
+  const leg=(s,tone)=>{ paintCaps(parts[s].shin,tone); paintCaps(parts[s].thigh,tone); };
   const sL=nearL?'R':'L', sN=nearL?'L':'R';
   if(!front) arm(sL,far);
   leg(nearLeg?'R':'L',front?1:far);
-  // torso: spine capsule plus shoulder and hip bars
-  const hc=P2('hipC'), ch=P2('chest'), hl=P2('hipL'), hr=P2('hipR'), sl=P2('shL'), sr=P2('shR'), nk=P2('neck'), hd=P2('head');
-  const left=front||nearL?1:far, right=front||!nearL?1:far;
-  sprCap(hc.x,hc.y,ch.x,ch.y,r(.12),r(.14),shirt,1);
-  sprCap(sl.x,sl.y,sr.x,sr.y,r(.07),r(.07),shirt,1);
-  sprCap(nk.x,nk.y,sl.x,sl.y,r(.06),r(.074),shirt,left);
-  sprCap(nk.x,nk.y,sr.x,sr.y,r(.06),r(.074),shirt,right);
-  sprCap(sl.x,sl.y,sl.x,sl.y,r(.078),r(.078),shirt,left);
-  sprCap(sr.x,sr.y,sr.x,sr.y,r(.078),r(.078),shirt,right);
+  const hc=P2('hipC'), ch=P2('chest'), nk=P2('neck'), hd=P2('head');
+  paintCaps(parts.torso);
+  drawTorso(P2,g,L,sk,r,S);
   if(L.front){ const a=V2lerp(ch,hc,.05), b=V2lerp(ch,hc,.5); sprCap(a.x,a.y,b.x,b.y,r(.055),r(.035),L.front,1.05); }
-  sprCap(nk.x,nk.y,hd.x,hd.y,r(.055),r(.055),sk,.95);
-  sprCap(hl.x,hl.y,hr.x,hr.y,r(.12),r(.12),pants||L.trunks,1);           // shorts waist
+  paintCaps(parts.belt);
   if(L.tie){ const q=V2lerp(nk,ch,.35); sprCap(q.x-r(.05),q.y,q.x+r(.05),q.y,r(.025),r(.025),L.tie,1); }
-  // muscle definition on the front of the torso: a couple of shadow pixels for pecs and abs
-  const fw=nearL?-1:1, mid=V2lerp(hc,ch,.62), dark=rgba(sk,.7);
-  if(S>26&&!L.shirt){ for(let i=0;i<3;i++){ const q=V2lerp(hc,ch,.3+i*.13); sprPix(q.x+fw*r(.05),q.y,dark); } sprPix(mid.x-fw*r(.02),mid.y+1,dark); sprPix(mid.x+fw*r(.08),mid.y+1,dark); }
+  const fw=nearL?-1:1;
   /* ribs and flanks bruise from body work */
   { const bp=f.hp?f.hp.body.perm:100; if(bp<80&&S>20){ const c=rgba([150,60,56],1), n=Math.round(clamp((80-bp)/20,0,3)); for(let i=0;i<n;i++){ const q=V2lerp(hc,ch,.34+i*.14); sprPix(q.x+fw*r(.062),q.y,c); } } }
   leg(nearLeg?'L':'R',1.04);
+  if(front&&!L.pants) paintCaps(parts.belt);
   drawHead(f,g,L,sk,hd,ch,S);
   if(front) arm(sL,1);
   arm(sN,1.06);
@@ -3403,28 +3577,25 @@ function drawTangle(list){
     const P2=k=>({x:pts[k].x-ox,y:pts[k].y-oy}), r=m=>Math.max(1,m*S*(f.bulk||1)*1.3), hurt=clamp((100-f.health)/80,0,1);
     const sk=[L.skin[0]*(1+.12*hurt),L.skin[1]*(1-.1*hurt),L.skin[2]*(1-.12*hurt)];
     const D=ks=>{ let d=0; for(const k of ks) d+=vdepth({v:pts[k].v,y:pts[k].y3}); return d/ks.length; };
-    const add=(d,caps,after)=>units.push({d,caps,after,tag,f});
-    for(const s of ['L','R']){
-      const a=P2('sh'+s),e=P2('el'+s),w=P2('wr'+s),hn=P2('hnd'+s);
-      const tone=pts['sh'+s].v>pts.chest.v?.84:1;
-      add(D(['sh'+s,'el'+s]),[[a.x,a.y,e.x,e.y,r(.069),r(.05),sk,tone]]);
-      add(D(['el'+s,'wr'+s]),[[e.x,e.y,w.x,w.y,r(.05),r(.04),sk,tone]]);
-      add(D(['hnd'+s]),[[hn.x,hn.y,hn.x,hn.y,r(.07)/(f.bulk||1)*1.05,0,L.glove,1.15]]);
-      const hp=P2('hip'+s),kn=P2('knee'+s),an=P2('ank'+s);
-      const td=proj(toePoint(f,g,s),{}), sh=V2lerp(hp,kn,.5);
-      add(D(['hip'+s,'knee'+s]),[[hp.x,hp.y,kn.x,kn.y,r(.085),r(.06),sk,tone],[hp.x,hp.y,sh.x,sh.y,r(.105),r(.095),L.trunks,tone]]);
-      add(D(['knee'+s,'ank'+s]),[[kn.x,kn.y,an.x,an.y,r(.058),r(.04),sk,tone],[an.x,an.y+1,td.x-ox,td.y-oy,r(.035),r(.03),sk,tone]]);
+    const add=(d,caps,after,tone=1)=>units.push({d,caps,after,tag,tone});
+    const parts=bodyParts(f,g,L,sk,P2,r,ox,oy);
+    for(const sd of ['L','R']){
+      const tone=pts['sh'+sd].v>pts.chest.v?.84:1, limb=parts[sd];
+      add(D(['sh'+sd,'el'+sd]),limb.upper,null,tone);
+      add(D(['el'+sd,'wr'+sd]),limb.fore,null,tone);
+      add(D(['hnd'+sd]),limb.fist,null,tone);
+      add(D(['hip'+sd,'knee'+sd]),limb.thigh,null,tone);
+      add(D(['knee'+sd,'ank'+sd]),limb.shin,null,tone);
     }
-    const hc=P2('hipC'), ch=P2('chest'), hl=P2('hipL'), hr=P2('hipR'), sl=P2('shL'), sr=P2('shR'), nk=P2('neck'), hd=P2('head');
-    add(D(['hipC','chest']),[[hc.x,hc.y,ch.x,ch.y,r(.12),r(.14),sk],[sl.x,sl.y,sr.x,sr.y,r(.074),r(.074),sk],[nk.x,nk.y,hd.x,hd.y,r(.055),r(.055),sk,.95]]);
-    add(D(['hipC']),[[hl.x,hl.y,hr.x,hr.y,r(.12),r(.12),L.trunks]]);
-    add(D(['head'])-.02,[],()=>drawHead(f,g,L,sk,hd,ch,S,tag));
+    add(D(['hipC','chest']),parts.torso,()=>drawTorso(P2,g,L,sk,r,S,tag));
+    add(D(['hipC']),parts.belt);
+    add(D(['head'])-.02,[],()=>drawHead(f,g,L,sk,P2('head'),P2('chest'),S,tag));
   }
   units.sort((a,b)=>b.d-a.d);                                   // farthest first
   const oc=rgba([14,12,16],1);
   for(const u of units){
     for(const c of u.caps) sprCapFlat(c[0],c[1],c[2],c[3],c[4]+1,c[5]>0?c[5]+1:0,oc,2);     // this piece's outline...
-    for(const c of u.caps) sprCap(c[0],c[1],c[2],c[3],c[4],c[5],c[6],c[7]||1,u.tag);           // ...then the piece itself
+    paintCaps(u.caps,u.tone,u.tag);
     if(u.after) u.after();
   }
   for(const [f,,idx] of list) if(f.flash>.05){ const tg=10+idx; for(let i=0;i<SPR.u32.length;i++) if(SPR.id[i]===tg&&((i+((i/SPR.w)|0))&1)) SPR.u32[i]=0xffffffff; }
@@ -3895,10 +4066,10 @@ function fanHead(p){
   const key=side*(p.skin[0]*3+style);
   if(!fanHeads.has(key)){
     const face=document.createElement('canvas');
-    face.width=face.height=25;
-    const look={hair:style===1?[97,63,38]:[35,28,33],beard:style===2,seed:style};
-    sprBegin(25,25);
-    drawHead({},{fx:side,fz:0},look,p.skin,{x:12,y:12},{x:12,y:24},68);
+    face.width=face.height=32;
+    const look={hair:style===1?[97,63,38]:[35,28,33],beard:style===2,features:fighterFeatures(['arata','kirby','volkov'][style])};
+    sprBegin(32,32);
+    drawHead({},{fx:side,fz:0},look,p.skin,{x:16,y:18},{x:16,y:30},66);
     sprOutline([23,19,26]);
     face.getContext('2d').putImageData(SPR.img,0,0);
     fanHeads.set(key,face);
@@ -3927,7 +4098,7 @@ function drawWalkout(raw){
   const items=[];
   for(const p of WCROWD){ const zz=((p.z-z)%22+22)%22+z-19; if(zz>z+.6) continue; items.push({v:cam.cz-zz,fn:()=>{ const b=q(p.x,0,zz); if(b.s<2||b.s>cam.S*1.15) return; const s=b.s, hgt=s*1.62, bw=Math.max(2,s*.36), bob=Math.max(0,Math.sin(game.t*7+p.ph))*s*.06, top=b.y-hgt-bob;
       g.fillStyle='rgb('+p.c.join(',')+')'; g.fillRect(b.x-bw/2,top+hgt*.2,bw,hgt*.42);
-      const size=Math.max(4,Math.round(hgt*.21));
+      const size=Math.max(4,Math.round(hgt*.25));
       g.fillStyle='rgb('+p.skin.join(',')+')';
       g.fillRect(b.x-bw*.14,top+hgt*.13,bw*.28,hgt*.075);
       g.drawImage(fanHead(p),Math.round(b.x-size/2),Math.round(top),size,size);
@@ -4067,7 +4238,7 @@ function rosterStats(fd,divId,rank){
   if(fd.boost) for(const k in fd.boost) st[k]=+(st[k]*fd.boost[k]).toFixed(3);   // a hand-written exception, used by the unbeaten champion
   return st;
 }
-function rosterLook(fd){ return {skin:SKINS[fd.skin],hair:HAIRS[fd.hair],beard:fd.beard,bald:fd.bald,trunks:TRUNKS[fd.tr],seed:fd.id.length*37+fd.id.charCodeAt(0)}; }
+function rosterLook(fd){ return {skin:SKINS[fd.skin],hair:HAIRS[fd.hair],beard:fd.beard,bald:fd.bald,trunks:TRUNKS[fd.tr],key:fd.id}; }
 function fullName(fd){ return fd.first+' '+fd.last; }
 /* 0-100 for the tale-of-the-tape meters */
 function statPct(v,k){ const lo={power:.8,speed:.82,chin:.85,reach:.9,cardio:.7}[k], hi={power:1.45,speed:1.22,chin:1.2,reach:1.15,cardio:1.35}[k]; return Math.round(clamp((v-lo)/(hi-lo),.05,1)*100); }
@@ -4200,7 +4371,7 @@ function careerSpec(){
   for(const [k] of UPG) st[k]=+(b[k]*(1+(c.ups[k]||0)*.035)).toFixed(3);
   const last=(c.name.trim().split(/\s+/).pop()||'YOU').toUpperCase().slice(0,12);
   return {id:'you',name:last,full:c.name,nick:c.nick||'',from:'',style:'',styleName:'Your style',blurb:'',rec:[c.w,c.l],
-    look:{skin:SKINS[c.skin],hair:HAIRS[c.hair],beard:c.beard,bald:c.bald,trunks:TRUNKS[c.tr],seed:7},stats:st,bulk:divOf(c.div).bulk,div:c.div};
+    look:{skin:SKINS[c.skin],hair:HAIRS[c.hair],beard:c.beard,bald:c.bald,trunks:TRUNKS[c.tr],key:c.name},stats:st,bulk:divOf(c.div).bulk,div:c.div};
 }
 function defaultMatch(){
   const p=career?careerSpec():Object.assign(rosterSpec('brooks'),{name:'YOU'});
@@ -4378,7 +4549,7 @@ function ovr(f){ const b=divOf(f.div).base; let s=0; for(const k of ['power','sp
 function rosterOvr(id){ const r=findFighter(id); return r?ovr({div:r.div,stats:rosterStats(r.fd,r.div,r.rank)}):60; }
 function gymSpec(f){
   return {id:f.id,name:f.last.toUpperCase(),full:f.first+' '+f.last,nick:f.nick,from:f.from,style:f.style,styleName:STYLES[f.style].name,blurb:'',rec:f.rec,
-    look:{skin:SKINS[f.look.skin],hair:HAIRS[f.look.hair],beard:f.look.beard,bald:f.look.bald,trunks:TRUNKS[f.look.tr],seed:f.id.length*13+7},
+    look:{skin:SKINS[f.look.skin],hair:HAIRS[f.look.hair],beard:f.look.beard,bald:f.look.bald,trunks:TRUNKS[f.look.tr],key:f.id},
     traits:f.traits||traitsForId(f.id,3),
     stats:Object.fromEntries(Object.entries(f.stats).map(([k,v])=>[k,v*(.96+.08*f.morale/100)])),bulk:divOf(f.div).bulk,div:f.div,skill:clamp(.45+(ovr(f)-60)/100,.45,.88)};
 }
@@ -4615,7 +4786,7 @@ function cSpec(id){
   if(id==='you') return youSpec();
   const p=CAR.pool[id];
   if(p) return {id,name:p.last.toUpperCase(),full:p.first+' '+p.last,nick:p.nick,from:p.from,style:p.style,styleName:STYLES[p.style].name,blurb:'',rec:p.rec,sig:sigFor(id,p.style),traits:p.traits||traitsForId(id,3),
-    look:{skin:SKINS[p.look.skin],hair:HAIRS[p.look.hair],beard:p.look.beard,bald:p.look.bald,trunks:TRUNKS[p.look.tr],seed:id.length*13+7},stats:Object.assign({},p.stats),bulk:divOf(p.div).bulk,div:p.div,skill:p.skill};
+    look:{skin:SKINS[p.look.skin],hair:HAIRS[p.look.hair],beard:p.look.beard,bald:p.look.bald,trunks:TRUNKS[p.look.tr],key:id},stats:Object.assign({},p.stats),bulk:divOf(p.div).bulk,div:p.div,skill:p.skill};
   const s=rosterSpec(id), r=CAR.recs[id]; if(r) s.rec=[s.rec[0]+r.w,s.rec[1]+r.l];
   const rk=CAR.rfc.ladder.indexOf(id); if(rk>=0) s.skill=SKILL_BY_RANK[rk];
   return s;
@@ -4626,7 +4797,7 @@ function youSpec(){
   for(const k of ['power','speed','chin','reach','cardio']) st[k]=+((b[k]+(m[k]||0))*(.96+(c.ups[k]||0)*.035)*(k==='speed'||k==='chin'||k==='cardio'?dec:1)).toFixed(3);
   const last=(c.name.trim().split(/\s+/).pop()||'YOU').toUpperCase().slice(0,12);
   return {id:'you',name:last,full:c.name,nick:c.nick||'',from:'',style:c.style,styleName:STYLES[c.style].name,blurb:'',rec:[c.w,c.l],
-    look:{skin:SKINS[c.skin],hair:HAIRS[c.hair],beard:c.beard,bald:c.bald,trunks:TRUNKS[c.tr],seed:7},stats:st,bulk:divOf(c.div).bulk,div:c.div,
+    look:{skin:SKINS[c.skin],hair:HAIRS[c.hair],beard:c.beard,bald:c.bald,trunks:TRUNKS[c.tr],key:c.name},stats:st,bulk:divOf(c.div).bulk,div:c.div,
     gx:{grap:1+.045*(c.ups.wrestling||0),tdd:1+.045*(c.ups.wrestling||0),sub:1+.06*(c.ups.jiujitsu||0)}};
 }
 const rk=i=>i===0?'Champion':'#'+i;
@@ -4900,7 +5071,7 @@ const SFOES={
 function sFoeSpec(id,rec){
   const f=SFOES[id];
   if(f) return {id,name:f.last.toUpperCase(),full:f.first+' '+f.last,nick:'',from:f.from,style:f.style,styleName:STYLES[f.style].name,blurb:'',rec:rec||f.rec,sig:sigFor(id,f.style),
-    look:{skin:SKINS[f.skin],hair:HAIRS[f.hair],beard:f.beard,bald:false,trunks:TRUNKS[f.tr],seed:id.length*17+3},stats:Object.assign({},f.st),bulk:divOf('hw').bulk,skill:f.skill,div:'hw'};
+    look:{skin:SKINS[f.skin],hair:HAIRS[f.hair],beard:f.beard,bald:false,trunks:TRUNKS[f.tr],key:id},stats:Object.assign({},f.st),bulk:divOf('hw').bulk,skill:f.skill,div:'hw'};
   const s=rosterSpec(id); if(rec) s.rec=rec; return s;
 }
 function storyYou(){
@@ -4908,7 +5079,7 @@ function storyYou(){
   for(const k of ['power','speed','chin','reach','cardio']) st[k]=+((b[k]+(m[k]||0))*g).toFixed(3);
   const last=(STORY.name.trim().split(/\s+/).pop()||'YOU').toUpperCase().slice(0,12);
   return {id:'you',name:last,full:STORY.name,nick:STORY.nick||'',from:'',style:STORY.style,styleName:STYLES[STORY.style].name,blurb:'',rec:[STORY.w,STORY.l],
-    look:{skin:SKINS[STORY.skin],hair:HAIRS[STORY.hair],beard:STORY.beard,bald:STORY.bald,trunks:TRUNKS[STORY.tr],seed:7},stats:st,bulk:divOf('hw').bulk,div:'hw'};
+    look:{skin:SKINS[STORY.skin],hair:HAIRS[STORY.hair],beard:STORY.beard,bald:STORY.bald,trunks:TRUNKS[STORY.tr],key:STORY.name},stats:st,bulk:divOf('hw').bulk,div:'hw'};
 }
 const SCH=[
  {t:'Small hall',where:'Sports hall · 300 seats',sc:{bg:'hall',o:'clav'},
@@ -5097,9 +5268,10 @@ const SCLOOK={
   vin:{skin:[214,172,138],hair:[48,32,22],beard:true,trunks:[20,20,26],glove:[214,172,138],shirt:[118,120,132],pants:[40,44,56],shoe:[16,16,20]}
 };
 for(const k in SCLOOK) LOOK['SC'+k.toUpperCase()]=SCLOOK[k];
+for(const k of ['ward','bendor']) SCLOOK[k].features=fighterFeatures(k);
 function scCastYou(){
   const sk=SKINS[STORY.skin]||SKINS.fair, hr=HAIRS[STORY.hair]||HAIRS.black;
-  LOOK.SCYOU={skin:sk,hair:hr,seed:7,beard:STORY.beard,bald:STORY.bald,trunks:[20,20,26],glove:sk,shirt:[52,86,160],pants:[30,32,42],shoe:[14,14,18]};
+  LOOK.SCYOU={skin:sk,hair:hr,features:fighterFeatures(STORY.name),beard:STORY.beard,bald:STORY.bald,trunks:[20,20,26],glove:sk,shirt:[52,86,160],pants:[30,32,42],shoe:[14,14,18]};
 }
 function drawStoryScene(raw){
   if(!SN) return; const g=PX, T=SN.T, line=SN.lines[SN.i]||['',''];
