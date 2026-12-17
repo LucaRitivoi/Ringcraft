@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.18 · 16 Dec 2026';
+const VER='v1.19 · 16 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -3438,10 +3438,15 @@ function toePoint(f,g,sd){
 }
 /* ----- body contours shared by standing and ground poses ----- */
 // Caps are grouped by bone so the mat renderer can sort them independently.
-function bodyParts(f,g,L,sk,P2,r,ox,oy){
+// Use the match's existing bulk for silhouette only. Keep hands and feet close in size.
+function bodyBuild(bulk=1){
+  const mass=clamp(bulk-1,-.18,.30);
+  return {chest:1+1.65*mass, waist:1+1.45*mass, arms:1+1.35*mass, legs:1+1.2*mass};
+}
+function bodyParts(f,g,L,sk,P2,r,ox,oy,build){
   const v=L.features||(L.features=fighterFeatures(L.seed??f.id));
   const shirt=L.shirt||sk, pants=L.pants, cloth=pants||L.trunks;
-  const arm=r(.062*v.arms), leg=r(.085*v.legs), glove=r(.064)/(f.bulk||1);
+  const arm=r(.062*v.arms*build.arms), leg=r(.085*v.legs*build.legs), glove=r(.064);
   const parts={};
   const cap=(a,b,ra,rb,c,t=1)=>[a.x,a.y,b.x,b.y,ra,rb,c,t];
   for(const sd of ['L','R']){
@@ -3462,10 +3467,10 @@ function bodyParts(f,g,L,sk,P2,r,ox,oy){
   }
   const sl=P2('shL'), sr=P2('shR'), ch=P2('chest'), neck=P2('neck'), hd=P2('head');
   const hl=P2('hipL'), hr=P2('hipR'), hc=P2('hipC');
-  const shoulder=r(.074*v.shoulders), waist=r(.081*v.waist);
-  parts.torso=[cap(hc,ch,r(.102*v.waist),r(.118),shirt),
+  const shoulder=r(.074*v.shoulders*build.chest), waist=r(.081*v.waist*build.waist);
+  parts.torso=[cap(hc,ch,r(.102*v.waist*build.waist),r(.118*build.chest),shirt),
     cap(sl,sr,shoulder,shoulder,shirt),cap(neck,sl,r(.058),shoulder,shirt),cap(neck,sr,r(.058),shoulder,shirt),
-    cap(neck,hd,r(.061),r(.051),sk,.93)];
+    cap(neck,hd,r(.061*build.arms),r(.051),sk,.93)];
   const left=V2lerp(hl,ch,.18), right=V2lerp(hr,ch,.18);
   parts.belt=[cap(hl,hr,waist,waist,cloth)];
   if(!pants) parts.belt.push(cap(V2lerp(left,right,-.2),V2lerp(left,right,1.2),r(.022),r(.022),cloth,.68));
@@ -3476,14 +3481,14 @@ function paintCaps(caps,tone=1,tag=1){
 }
 // Shade the chest and abdomen in coordinates along the spine. The chest widens
 // when seen head-on and narrows as the shoulders rotate into profile.
-function drawTorso(P2,g,L,sk,r,S,tag=1){
+function drawTorso(P2,g,L,sk,r,S,build,tag=1){
   const hip=P2('hipC'), ch=P2('chest'), sl=P2('shL'), sr=P2('shR');
   const length=Math.hypot(ch.x-hip.x,ch.y-hip.y);
   if(length<S*.16) return;
   const ux=(ch.x-hip.x)/length, uy=(ch.y-hip.y)/length;
   const span=Math.abs((sr.x-sl.x)*uy-(sr.y-sl.y)*ux);
   const turn=clamp(span/(S*.39),0,1), v=L.features;
-  const chest=r((.113+.065*turn)*v.shoulders), waist=r((.096+.034*turn)*v.waist);
+  const chest=r((.113+.065*turn)*v.shoulders*build.chest), waist=r((.096+.034*turn)*v.waist*build.waist);
   const view=g.fz*Math.cos(cam.yaw)-g.fx*Math.sin(cam.yaw);
   const center=clamp((g.fx*Math.cos(cam.yaw)+g.fz*Math.sin(cam.yaw))*.94,-.94,.94);
   const skin=L.shirt||sk, shadow=rgba(skin,.67), shade=rgba(skin,.83), mid=rgba(skin,1), light=rgba(skin,1.12);
@@ -3520,12 +3525,12 @@ function drawFighter(f,g){
   for(const k of JN){ const q=proj(g[k],{}); pts[k]=q; mnx=Math.min(mnx,q.x); mny=Math.min(mny,q.y); mxx=Math.max(mxx,q.x); mxy=Math.max(mxy,q.y); }
   const S=cam.drawS||cam.S, pad=Math.ceil(S*.3)+3, ox=Math.floor(mnx)-pad, oy=Math.floor(mny)-pad;
   sprBegin(Math.ceil(mxx-mnx)+pad*2,Math.ceil(mxy-mny)+pad*2);
-  const P2=k=>({x:pts[k].x-ox,y:pts[k].y-oy}), r=m=>Math.max(1,m*S*(f.bulk||1)*1.3);                     // chunky retro proportions
+  const P2=k=>({x:pts[k].x-ox,y:pts[k].y-oy}), r=m=>Math.max(1,m*S*1.3), build=bodyBuild(f.bulk);
   const nearL=pts.shL.v<pts.shR.v, nearLeg=pts.hipL.v<pts.hipR.v;
   const front=g.toes&&g.fz*Math.cos(cam.yaw)-g.fx*Math.sin(cam.yaw)>.82;
   const skin=L.skin, far=.8, hurt=clamp((100-f.health)/80,0,1);
   const sk=[skin[0]*(1+.12*hurt),skin[1]*(1-.1*hurt),skin[2]*(1-.12*hurt)];
-  const parts=bodyParts(f,g,L,sk,P2,r,ox,oy);
+  const parts=bodyParts(f,g,L,sk,P2,r,ox,oy,build);
   const arm=(s,tone)=>{
     paintCaps(parts[s].upper,tone); paintCaps(parts[s].fore,tone); paintCaps(parts[s].fist,tone);
   };
@@ -3535,7 +3540,7 @@ function drawFighter(f,g){
   leg(nearLeg?'R':'L',front?1:far);
   const hc=P2('hipC'), ch=P2('chest'), nk=P2('neck'), hd=P2('head');
   paintCaps(parts.torso);
-  drawTorso(P2,g,L,sk,r,S);
+  drawTorso(P2,g,L,sk,r,S,build);
   if(L.front){ const a=V2lerp(ch,hc,.05), b=V2lerp(ch,hc,.5); sprCap(a.x,a.y,b.x,b.y,r(.055),r(.035),L.front,1.05); }
   paintCaps(parts.belt);
   if(L.tie){ const q=V2lerp(nk,ch,.35); sprCap(q.x-r(.05),q.y,q.x+r(.05),q.y,r(.025),r(.025),L.tie,1); }
@@ -3574,11 +3579,11 @@ function drawTangle(list){
   sprBegin(Math.ceil(mxx-mnx)+pad*2,Math.ceil(mxy-mny)+pad*2);
   for(const [f,g,idx] of list){
     const L=LOOK[f.id]||{skin:[200,150,110],hair:[30,20,15],trunks:[50,100,200],glove:[30,40,70]}, pts=f._pts, tag=10+idx;
-    const P2=k=>({x:pts[k].x-ox,y:pts[k].y-oy}), r=m=>Math.max(1,m*S*(f.bulk||1)*1.3), hurt=clamp((100-f.health)/80,0,1);
+    const P2=k=>({x:pts[k].x-ox,y:pts[k].y-oy}), r=m=>Math.max(1,m*S*1.3), build=bodyBuild(f.bulk), hurt=clamp((100-f.health)/80,0,1);
     const sk=[L.skin[0]*(1+.12*hurt),L.skin[1]*(1-.1*hurt),L.skin[2]*(1-.12*hurt)];
     const D=ks=>{ let d=0; for(const k of ks) d+=vdepth({v:pts[k].v,y:pts[k].y3}); return d/ks.length; };
     const add=(d,caps,after,tone=1)=>units.push({d,caps,after,tag,tone});
-    const parts=bodyParts(f,g,L,sk,P2,r,ox,oy);
+    const parts=bodyParts(f,g,L,sk,P2,r,ox,oy,build);
     for(const sd of ['L','R']){
       const tone=pts['sh'+sd].v>pts.chest.v?.84:1, limb=parts[sd];
       add(D(['sh'+sd,'el'+sd]),limb.upper,null,tone);
@@ -3587,7 +3592,7 @@ function drawTangle(list){
       add(D(['hip'+sd,'knee'+sd]),limb.thigh,null,tone);
       add(D(['knee'+sd,'ank'+sd]),limb.shin,null,tone);
     }
-    add(D(['hipC','chest']),parts.torso,()=>drawTorso(P2,g,L,sk,r,S,tag));
+    add(D(['hipC','chest']),parts.torso,()=>drawTorso(P2,g,L,sk,r,S,build,tag));
     add(D(['hipC']),parts.belt);
     add(D(['head'])-.02,[],()=>drawHead(f,g,L,sk,P2('head'),P2('chest'),S,tag));
   }
