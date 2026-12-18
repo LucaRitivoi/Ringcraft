@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.19 · 16 Dec 2026';
+const VER='v1.20 · 18 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -407,7 +407,7 @@ const AI={t:.5,seen:0,combo:[],moveT:0,mF:0,mS:0,circ:1,circT:1,st:null,pace:1,s
 function mkFighter(o){
   return Object.assign({id:'',name:'',x:0,z:0,yaw:0,Fx:1,Fz:0,Rx:0,Rz:1,vx:0,vz:0,kx:0,kz:0,side:1,skin:'#c98f67',trunks:'#4a86d9',glove:'#c9302c',hair:'#1b1b1b',
     health:100,stamina:100,stamMax:100,htw:0,htwV:0,fallT:0,fallDelay:.2,fallDur:.8,lastBlow:null,rock:0,legDmg:0,wob:0,duck:0,duckIn:0,moveF:0,moveS:0,leanA:.08,leanV:0,leanT:.08,phi:.7,
-    hd:{u:0,v:0,y:0,vu:0,vv:0,vy:0},slip:{dir:0,t:9,dur:.34},dodgeCd:0,fdx:-1,fdz:0,fkx:0,fkz:1,lowIn:0,lowBlk:0,hop:0,cl:null,clRole:null,clK:0,clT:0,clEsc:0,shoot:null,shK:0,sprT:0,td:false,esc:0,tdT:0,cele:0,sad:0,guard:100,guardBrk:0,gHitT:9,spin:0,hp:{head:{cur:100,perm:100,t:9},body:{cur:100,perm:100,t:9},leg:{cur:100,perm:100,t:9}},gnp:0,gnpOn:false,gpDmg:0,tko:false,
+    hd:{u:0,v:0,y:0,vu:0,vv:0,vy:0},slip:{dir:0,t:9,dur:.34},dodgeCd:0,fdx:-1,fdz:0,fkx:0,fkz:1,lowIn:0,lowBlk:0,hop:0,cl:null,clRole:null,clK:0,clT:0,clEsc:0,shoot:null,shK:0,sprT:0,td:false,esc:0,tdT:0,cele:0,sad:0,guard:100,guardBrk:0,gHitT:9,spin:0,hp:{head:{cur:100,perm:100,t:9},body:{cur:100,perm:100,t:9},leg:{cur:100,perm:100,t:9}},gnp:0,gnpOn:false,gpDmg:0,tko:false,headWear:0,cut:0,openT:0,
     state:'idle',strike:null,recover:0,stun:0,stagger:0,buffer:null,blockT:0,hitT:0,cWin:0,chain:0,chainT:0,lastKey:'',chainN:0,clk:0,lastImp:-9,blockIn:0,blk:0,blkAge:9,flash:0,gv:1,walk:0,fall:0,downT:0,getup:8,getting:false,standT:0,kd:0,rkd:0,final:false,ph:Math.random()*6,
     cc:0,ccT:0,score:0,rscore:0,landed:0,thrown:0,rlanded:0,rthrown:0,rtaken:0,counters:0,pose:null,limbs:null,opp:null,
     stats:{power:1,speed:1,chin:1,reach:1,cardio:1},bulk:1,foot:1,
@@ -982,6 +982,7 @@ const zr=z=>ZR[z]*SC*1.15;
 const mix3=(a,b,k)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k});
 const REST_PHI=.7;
 const ROCK_T=80;                    // a head shot rocks a man only past this much accumulated damage, so it is rare
+const CUT1=48, CUT2=100;            // accumulated head damage that opens a cut, then swelling
 const TW={jab:[.6,1.08],cross:[1.0,-.14],hook:[.95,.1],upper:[.95,.26],body:[.95,.2],leg:[.85,.35],teep:[.55,.8],gnpL:[.5,.95],gnpR:[1.0,.2],gnpE:[1.0,.1],hkick:[.9,.15],legL:[.6,.9],hkickL:[.55,1.0],bkickL:[.55,1.0],bhookL:[.95,.1],bhookR:[1.0,-.2],hookR:[1.0,-.2],upperL:[.6,.95],elbowL:[.55,1.0],bodyL:[.6,1.0],shsk:[.7,.7],fknee:[.85,.3],kneeB:[.85,.3],kneeH:[.85,.3],superman:[1.1,-.2],overhand:[1.08,-.3],sbk:[.7,.7],shk:[.7,.7],bkick:[.9,.25],elbow:[1.0,-.25]};
 function faceFrame(f){ const c=Math.cos(f.yaw), s=Math.sin(f.yaw); f.Fx=c; f.Fz=s; f.Rx=-s; f.Rz=c; }
 function twistOf(f){
@@ -1146,6 +1147,19 @@ function strikePos(f){
   if(s.phase==='hold') return {x:stop.x,y:stop.y,z:stop.z};
   return mix3(stop,rest,eIO(clamp((s.t-s.dw-s.de-(s.dh||d.hold))/(s.dr||d.ret*s.tm),0,1)));
 }
+/* did the defender move into the shot? a slip toward the hook, or a duck into an uppercut, is caught clean */
+function leanInto(o,d,s,pos,z){
+  if(o.state==='down'||o.gpos) return false;
+  const key=s.key||'';
+  if((o.duck>.3||(o.duckIn&&o.duck>.12))&&(key==='upper'||key==='upperL'||key==='kneeH'||key==='kneeHL'||key==='fknee')) return true;
+  const sv=slipV(o);
+  if(sv&&d.zone==='head'){
+    const side=(d.limb==='L'||d.limb==='FL')?1:-1;
+    if(/^(hook|hookR|overhand|elbow|elbowL)/.test(key)&&sv*side<0) return true;
+    if(s.pv){ const gx=pos.x-s.pv.x, gz=pos.z-s.pv.z, gh=Math.hypot(gx,gz); if(gh>.0005){ const gl=(gx*o.Rx+gz*o.Rz)/gh; if(Math.abs(gl)>.5&&sv*gl>0) return true; } }
+  }
+  return false;
+}
 function updateStrike(f,dt){
   const s=f.strike; if(!s) return;
   const d=s.def, o=f.opp; s.t+=dt;
@@ -1162,7 +1176,7 @@ function updateStrike(f,dt){
     f.strike=null; f.state='idle';
     f.recover=Math.max(f.recover,d.rec*(1+.9*clamp(f.wob||0,0,1))+(s.hit?0:d.pen));     // rocked: the hands come back slow, so he cannot fire again straight away
     if(!s.hit){ const sl=!!(o.slip.dir&&o.slip.t<(o.slip.win||o.slip.dur)+.12), dk=o.duck>.5, ev=sl||dk||o.dodgeCd>.1, mul=ev?2.9:2.3, C=s.cost||d.st*2.5; tire(f,C*(mul-.6),C*(mul*.028)*(d.spin?1.4:d.hop?1.2:1)); if(f.rd&&!isGnp(s.key)){ f.rd.miss=(f.rd.miss||0)+1; if(ev) f.rd.ev=(f.rd.ev||0)+1; } f.leanV+=1.2;          /* a miss empties you: temporary AND permanent, more for big swings */
-      if(ev&&o.state==='idle'&&!o.gpos){ o.cWin=Math.max(o.cWin||0,.55); if(d.pw>.75&&Math.random()<.55) popup({x:o.pose.head.x,y:o.pose.head.y+.5,z:o.pose.head.z},dk?'DUCKED':'SLIPPED','#7fe3a8'); }   // a clean evade is your moment to answer
+      if(ev&&o.state==='idle'&&!o.gpos){ o.cWin=Math.max(o.cWin||0,.55); o.openT=Math.max(o.openT||0,.9); if(d.pw>.75&&Math.random()<.55) popup({x:o.pose.head.x,y:o.pose.head.y+.5,z:o.pose.head.z},dk?'DUCKED':'SLIPPED','#7fe3a8'); }   // a clean evade is your moment to answer
       if(!isGnp(s.key)&&o.state!=='down'&&hdist(f,o)<1.6) comm.miss(f,o,s.key,sl?'slip':dk?'duck':null); }
     return;
   }
@@ -1171,10 +1185,12 @@ function updateStrike(f,dt){
   s.pv=s.prev; s.prev=pos;
   if(!s.hit&&((s.phase==='ext'&&(t-dw)/de>.55)||s.phase==='hold')&&(o.state!=='down'||(isGnp(s.key)&&!o.getting))){
     const z=zonePt(o,d.zone);
-    /* a man who has slipped the line or ducked is a smaller target: the glove has to arrive on him, not near him */
-    const evd=(o.slip.dir&&o.slip.t<(o.slip.win||o.slip.dur))||o.duck>.55;
-    const rad=zr(d.zone)*(evd?(isFoot(d)?.85:.5):1)+(isFoot(d)?.03:0);
-    if(dist3(pos,z)<rad){ s.hold={x:pos.x,y:pos.y,z:pos.z}; resolveHit(f,o,s,pos,z); }
+    /* a man who has slipped the line or ducked is a smaller target: the glove has to arrive on him, not near him.
+       Move into the shot, though, and you help it land: a slip toward a hook or a duck into an uppercut is caught clean. */
+    const lean=leanInto(o,d,s,pos,z);
+    const evd=!lean&&((o.slip.dir&&o.slip.t<(o.slip.win||o.slip.dur))||o.duck>.55);
+    const rad=zr(d.zone)*(evd?(isFoot(d)?.85:.5):1)*(d.zone==='head'&&o.cut?1+.1*o.cut:1)+(isFoot(d)?.03:0);   // a cut or a swollen eye makes the head easier to find
+    if(dist3(pos,z)<rad){ s.lean=lean; s.hold={x:pos.x,y:pos.y,z:pos.z}; resolveHit(f,o,s,pos,z); }
   }
 }
 function resolveHit(a,o,s,pos,z){
@@ -1191,6 +1207,9 @@ function resolveHit(a,o,s,pos,z){
   let dmg=pw*9;
   const exposed=(o.state==='strike'&&(o.strike.phase==='wind'||o.strike.phase==='ext'))||o.recover>.12||o.state==='shoot';
   if(exposed){ dmg*=1.3; a.counters++; }
+  let open=false;
+  if(a.openT>0){ open=true; dmg*=1.16; a.openT=0; }                 // clean dodge or block: the next shot on the counter lands harder
+  if(s.lean) dmg*=1.4;                                               // leaned into it: caught clean
   const ready=o.state==='idle'&&(o.stun<=.14||o.standT>0);            // a light sting does not stop you getting the guard up, and neither does standing up after a knockdown
   const gOK=o.guardBrk<=0, active=ready&&o.blk>.6&&o.stamina>6&&gOK, passive=ready&&o.gv>.6&&o.wob<.5&&gOK;
   let red=0, parry=false;
@@ -1201,7 +1220,7 @@ function resolveHit(a,o,s,pos,z){
     else if(passive) red=(d.zone==='head'?.25:.2)*(1-(d.pierce||0))*(1-o.wob);
   }
   const blocked=(active&&red>.15)||check;
-  if(check){ zoneDmg(a,'leg',d.pw*9*.35); popup({x:z.x,y:z.y+.6,z:z.z},'CHECKED','#7fe3a8'); comm.ev('check',o,a); }   // checked kicks hurt the kicker's shin dmg*=1-red; dmg/=o.stats.chin;
+  if(check){ zoneDmg(a,'leg',d.pw*9*1.15); a.stun=Math.max(a.stun,.26); a.recover=Math.max(a.recover,.16); a.leanV-=1.2; popup({x:z.x,y:z.y+.6,z:z.z},'CHECKED','#7fe3a8'); comm.ev('check',o,a); }   // checked kicks hurt the kicker's shin: a hard check can take his leg away
   if(parry) dmg*=.2;
   dmg*=1-red;                                          // the guard takes most of a blocked shot: red is what got through
   if(!blocked){ o.cc=o.ccT>0?o.cc+1:1; o.ccT=1.0; dmg*=Math.max(.5,1-.11*(o.cc-1)); }
@@ -1210,7 +1229,14 @@ function resolveHit(a,o,s,pos,z){
   const zm=d.zone==='head'?1:d.zone==='body'?.85:.5, k=blocked?.3:1;
   const tough=1-.16*o.wob;                                             // survival instinct: a wobbled fighter tucks his chin
   dmg*=tough;
+  if(d.zone==='head'){
+    /* head health barely loses its ceiling, but the damage piles on: the longer the fight goes, the more each shot chips off,
+       and once a cut opens or the eye swells, the head is an easier, more punishing target. */
+    const ramp=1+clamp((o.headWear||0)/160,0,1)*.85+(game.round-1)*.05, cutM=o.cut>=2?1.22:o.cut>=1?1.12:1;
+    dmg*=ramp*cutM;
+  }
   zoneDmg(o,d.zone,dmg*ZDMG[d.zone]);
+  if(o===E&&!VS&&!NET.on&&game.state==='fight') aiLearn(d.zone,blocked);
   const sc=dmg*zm*(blocked?.4:1); a.score+=sc; a.rscore+=sc; o.rtaken+=dmg; a.landed++; a.rlanded++;
   if(!blocked&&!VS&&a===E&&pw>.6&&game.t-(AI.sigT||-9)<2.2&&AI.sig&&game.t-(COM.sigT||-99)>18){ COM.sigT=game.t; comm.sig(a,o,AI.sig.name); }
   if(a.fs&&!blocked){ const F=a.fs; F.lnd++; F.sigL++; if(d.zone==='head') F.hL++; else if(d.zone==='body') F.bL++; else F.lL++; }
@@ -1225,7 +1251,10 @@ function resolveHit(a,o,s,pos,z){
   const du=dx*o.Fx+dz*o.Fz, dv=dx*o.Rx+dz*o.Rz;
   const rockBefore=o.rock; let wx=ax, wz=az;
   if(d.zone==='head'){
-    o.rock+=dmg*(d.rk||1)*1.05*(blocked?(d.zone==='head'?.12:.25):1)*(1-.15*o.wob)*(1+.6*(1-o.stamina/100));       // a tired fighter is easier to hurt; a blocked head kick barely rocks anyone
+    /* rocked is rare: it only builds when he is genuinely hurt, and only big shots move the needle */
+    const lowH=clamp((48-o.hp.head.cur)/48,0,1), big=(pw>=.7||(d.rk||0)>=1.3);
+    const Drock=DIFF[(game.match&&game.match.diffK)||diff], rockMul=(!VS&&!NET.on&&Drock)?Drock.rock:1;
+    o.rock+=dmg*(d.rk||1)*(blocked?.05:1)*(big?1:.24)*Math.pow(lowH,1.35)*5.2*rockMul*(1-.15*o.wob)*(1+(s.lean?.35:0));
     /* the head goes where the punch was travelling: straight shots snap it straight back, hooks and kicks carry it
        across (a right hook moves his head to HIS right), uppercuts lift it. The more hurt he is, the bigger it gets. */
     const key=s.key, side=(d.limb==='L'||d.limb==='FL')?1:-1;
@@ -1249,7 +1278,7 @@ function resolveHit(a,o,s,pos,z){
   if(d.push){ o.kx+=ax*d.push*SC; o.kz+=az*d.push*SC; a.kx-=ax*60*SC; a.kz-=az*60*SC; }
   const tip={x:z.x,y:z.y+.35,z:z.z};
   if(!blocked){
-    o.stun=Math.max(o.stun,clamp(pw*.34-.03,.05,.42)*Math.max(.3,1-.22*(o.cc-1))*(a.stamina<20?.45:1));     // light shots barely interrupt, big ones stagger; a flurry can't stun-lock you
+    o.stun=Math.max(o.stun,clamp(pw*.34-.03,.05,.42)*Math.max(.3,1-.22*(o.cc-1))*(a.stamina<20?.45:1)*(1+(o.cut||0)*.12));     // light shots barely interrupt, big ones stagger; a flurry can't stun-lock you
     if(o.state==='strike'&&(exposed||pw>.8)){ o.strike=null; o.state='idle'; o.recover=Math.max(o.recover,.25); }
   }else{
     o.blockT=.22; o.cWin=parry?.8:.4; o.stamina=Math.max(0,o.stamina-d.st*(parry?.1:.9));
@@ -1273,28 +1302,35 @@ function resolveHit(a,o,s,pos,z){
   comm.hit(a,o,s.key,pw,blocked,a.rowN||0); if(exposed&&!blocked&&pw>.7) comm.ev('counter',a,o); game.energy=Math.min(1,game.energy+.25);
   if(blocked&&!parry&&o.guardBrk<=0) popup(tip,'BLOCKED','#cfd8e2');
   else if(exposed) popup(tip,'COUNTER','#f4c25b');
+  else if(open) popup(tip,'COUNTER','#f4c25b');
   if(d.zone==='head'&&rockBefore<ROCK_T&&o.rock>=ROCK_T&&o.rock<100){ sfx.react('roar',.8); if(a.rd) a.rd.rocks++; comm.ev('rock',a,o); }
   if(d.zone==='head'&&rockBefore<ROCK_T&&o.rock>=ROCK_T&&o.rock<100){ o.stagger=.95; o.stun=Math.max(o.stun,.7); o.recover=Math.max(o.recover,.5); o.kx+=wx*pw*330*SC; o.kz+=wz*pw*330*SC; o.leanV-=pw*3; game.hitstop=Math.max(game.hitstop,.2); popup({x:o.pose.head.x,y:o.pose.head.y+.55,z:o.pose.head.z},'ROCKED','#ff8a7a'); }
   /* flash knockout: a perfect heavy shot on a tired man or a man caught lunging can switch the lights off outright, whatever
      his health bar says. Rare on purpose: about one in fifty clean power shots, more when he is gassed or wide open. */
-  if(!blocked&&o.state!=='down'&&d.zone!=='leg'&&pw>=1.02&&!(game.match&&game.match.boss)&&Math.random()<clamp((pw-1)*.026+clamp((55-o.stamina)/55,0,1)*.014+(exposed?.02:0),0,.06)){
+  const koCh=clamp((pw-1)*.02+clamp((55-o.stamina)/55,0,1)*.008+(exposed?.012:0),0,.045)*clamp((60-o.hp[d.zone].cur)/60,0,1)*(1+(o.cut||0)*.25);
+  if(!blocked&&o.state!=='down'&&d.zone==='head'&&pw>=1.02&&!(game.match&&game.match.boss)&&Math.random()<koCh){
     o.flashKO=true; knockDown(o,true,d.zone); return;
   }
   if(game.match&&game.match.boss&&o===E){ for(const k in o.hp){ o.hp[k].cur=100; o.hp[k].perm=100; } o.rock=0; o.wob=0; o.stamina=Math.min(100,o.stamina+6); }   // he cannot be hurt
   if(game.match&&game.match.boss&&a===E){ for(const k in o.hp){ const z=o.hp[k]; z.perm=Math.max(z.perm,30); z.cur=Math.max(z.cur,30); } o.rock=Math.min(o.rock,86); }   // chapter 9: nothing but the flash finish puts you down
   if(o.state!=='down'){
     const zn=o.hp[d.zone];
-    if(zn.cur<=0){ const fin=zn.perm<=(d.zone==='head'?30:20); knockDown(o,fin,d.zone); if(!fin) zn.cur=Math.max(zn.perm*.5,18); }   // emptied a bar: down, and out if the permanent damage is too deep
+    if(zn.cur<=0){ const fin=zn.perm<=(d.zone==='head'?30:20)||(d.zone==='head'&&(o.cut||0)>=2); knockDown(o,fin,d.zone); if(!fin) zn.cur=Math.max(zn.perm*.5,18); }   // emptied a bar: down, and out if the permanent damage is too deep or the cut is bad
     else if(o.rock>=100&&d.zone==='head') knockDown(o,false,'head');
   }
 }
 /* ground and pound: the downed fighter can only cover up; the ref steps in if he stops defending */
 /* zone damage: each zone has a bar that refills (temporary damage) up to a ceiling that only goes down (permanent) */
-const ZDMG={head:.55,body:.62,leg:.95}, PERMF={head:.32,body:.3,leg:.35};
+const ZDMG={head:.55,body:.62,leg:.95}, PERMF={head:.055,body:.3,leg:.35};   // the head keeps its ceiling: it is chipped away, not worn down
 /* cardio has two layers: stamina (temporary, refills) can never go above stamMax (permanent, only goes down) */
 function tire(f,temp,perm){ const cd=f.stats.cardio||1; f.stamMax=Math.max(18,f.stamMax-(perm||0)/cd); f.stamina=Math.max(0,Math.min(f.stamMax,f.stamina-(temp||0)/cd)); }
 function zoneDmg(o,zone,amt){
   const z=o.hp[zone], was=z.cur; z.perm=Math.max(0,z.perm-amt*PERMF[zone]*(o.permMul||1)); z.cur=Math.max(0,Math.min(z.perm,z.cur-amt)); z.t=0;
+  if(zone==='head'&&!(game.match&&game.match.boss&&o===E)&&!(game.match&&game.match.mode==='tut')){
+    o.headWear=(o.headWear||0)+amt;             // total head damage: drives the chip ramp and the cut
+    const nc=o.headWear>=CUT2?2:o.headWear>=CUT1?1:0;
+    if(nc>o.cut){ o.cut=nc; popup({x:o.x,y:1.85,z:o.z},nc===1?'CUT OPENS':'SWELLING UP','#ff8a7a'); }
+  }
   if((zone==='leg'||zone==='body')&&o.opp&&o.opp.fs&&((was>=50&&z.cur<50)||(was>=25&&z.cur<25))){ o.opp.fs[zone==='leg'?'legEv':'bodyEv']++; }      // a leg or body 'event': he is visibly compromised
   o.health=o.hp.head.cur;
 }
@@ -1408,7 +1444,7 @@ function stepFighter(f,dt,t){
   if((f.state!=='down'||f.getting)&&game.state!=='decisionScene'&&game.state!=='koScene'){ const tp=o.fall>.05?downPt(o,1.05):o, ty=Math.atan2(tp.z-f.z,tp.x-f.x); f.yaw+=angdiff(ty,f.yaw)*(1-Math.exp(-dt*(f.state==='strike'?6:10))); }
   faceFrame(f);
   f.recover=Math.max(0,f.recover-dt); f.stun=Math.max(0,f.stun-dt); f.stagger=Math.max(0,f.stagger-dt); f.ccT=Math.max(0,f.ccT-dt); f.hitT=Math.max(0,f.hitT-dt); f.cWin=Math.max(0,f.cWin-dt);
-  f.blockT=Math.max(0,f.blockT-dt); f.flash=Math.max(0,f.flash-dt); f.dodgeCd=Math.max(0,f.dodgeCd-dt); f.slip.t+=dt; f.standT=Math.max(0,f.standT-dt);
+  f.blockT=Math.max(0,f.blockT-dt); f.flash=Math.max(0,f.flash-dt); f.dodgeCd=Math.max(0,f.dodgeCd-dt); f.slip.t+=dt; f.standT=Math.max(0,f.standT-dt); f.openT=Math.max(0,(f.openT||0)-dt);
   if(f.buffer){ f.buffer.t-=dt; if(f.buffer.t<=0) f.buffer=null; }
   for(const k in f.hp){ const z=f.hp[k]; z.t+=dt; if(z.t>2.2&&z.cur<z.perm) z.cur=Math.min(z.perm,z.cur+dt*(f.state==='down'?1:2.2)); }   // temporary damage recovers
   f.health=f.hp.head.cur;
@@ -1968,15 +2004,15 @@ function groundAI(f,dt){
 const COMBOS=[['jab','cross','hkick'],['jab','cross'],['jab','jab','cross'],['jab','body'],['jab','cross','hook'],['cross'],['leg'],['jab','leg'],['bkick'],['jab','cross','bkick'],['hkick'],['jab','hkick'],['teep']];
 /* fighting styles: how each opponent likes to fight. Every roster fighter uses one of these. */
 const STYLES={
-  counter: {name:'Counter-puncher',grap:.12,aggr:.5, react:.82,side:.25,range:1.1, combos:COMBOS, close:[['hook','upper'],['body','hook'],['upper'],['elbow']], punish:.9},
-  pressure:{name:'Pressure fighter',grap:.34,aggr:.9, react:.5, side:.1, range:.95,combos:[['jab','cross','bhookL'],['bodyL','bhookR','hook'],['jab','superman'],['jab','overhand','hook'],['jab','cross','hook'],['hook','body'],['body','hook','cross'],['cross','hook'],['jab','body','hook'],['leg']], close:[['hook','upper','hook'],['body','hook'],['elbow','hook'],['upper','elbow'],['knee'],['hook','knee']], punish:.6},
-  kicker:  {name:'Kickboxer',grap:.1,       aggr:.65,react:.68,side:.2, range:1.25,combos:[['legL'],['jab','hkickL'],['bkickL','cross'],['leg'],['jab','leg'],['jab','cross','hkick'],['bkick'],['hkick'],['sbk'],['jab','shk'],['jab','cross','bkick'],['teep'],['jab','hkick'],['leg','hkick']], close:[['teep'],['bkick'],['hook','leg'],['knee'],['jab','knee'],['fknee']], punish:.7},
-  boxer:   {name:'Boxer',grap:.05,           aggr:.65,react:.82,side:.45,range:1.05,combos:[['jab','cross','hookR'],['jab','upperL','cross'],['jab'],['jab','jab'],['jab','cross'],['jab','cross','hook'],['jab','body'],['cross','hook','cross']], close:[['hook','upper'],['body','hook'],['upper','hook']], punish:.85},
-  brawler: {name:'Brawler',grap:.17,         aggr:.8, react:.38,side:.05,range:1.0, combos:[['superman'],['overhand'],['jab','overhand'],['hook'],['cross','hook'],['hook','hook'],['upper'],['hkick'],['cross']], close:[['hook','upper'],['upper'],['elbow'],['hook','elbow']], punish:.5},
-  wrestler:{name:'Wrestler',grap:.62,subPref:.25,gnpPref:.8,aggr:.72,react:.6,side:.15,range:1.0,combos:[['jab','cross'],['jab'],['jab','overhand'],['leg'],['jab','cross','hook'],['cross','hook']], close:[['hook','upper'],['knee'],['elbow'],['upper']], punish:.6},
-  bjj:     {name:'Jiu-jitsu ace',grap:.48,subPref:.85,gnpPref:.3,aggr:.55,react:.62,side:.2,range:1.1,combos:[['jab'],['jab','cross'],['teep'],['leg'],['jab','legL'],['jab','jab','cross']], close:[['knee'],['upper'],['hook']], punish:.6},
-  mma:     {name:'All-rounder',grap:.32,subPref:.5,gnpPref:.6,aggr:.7,react:.7,side:.3,range:1.05,combos:[['jab','cross','hkick'],['jab','cross'],['leg'],['jab','body'],['jab','cross','hook'],['bkick'],['jab','leg'],['cross','hook','leg']], close:[['hook','upper'],['knee'],['elbow'],['body','hook']], punish:.75},
-  sniper:  {name:'Rangy striker',grap:.06,   aggr:.55,react:.75,side:.3, range:1.3, combos:[['jab'],['jab','cross'],['teep'],['leg'],['jab','teep'],['jab','leg'],['cross','hkick'],['sbk']], close:[['teep'],['upper'],['elbow']], punish:.8}
+  counter: {name:'Counter-puncher',grap:.12,aggr:.5, react:.82,side:.25,range:1.1, combos:COMBOS.concat([['jab','cross','body'],['jab','hook','cross'],['bodyL','cross']]), close:[['hook','upper'],['body','hook'],['upper'],['elbow']], punish:.9},
+  pressure:{name:'Pressure fighter',grap:.34,aggr:.9, react:.5, side:.1, range:.95,combos:[['jab','cross','bhookL'],['bodyL','bhookR','hook'],['jab','superman'],['jab','overhand','hook'],['jab','cross','hook'],['hook','body'],['body','hook','cross'],['cross','hook'],['jab','body','hook'],['leg'],['body','bodyL','hook'],['jab','cross','bhookL','hook']], close:[['hook','upper','hook'],['body','hook'],['elbow','hook'],['upper','elbow'],['knee'],['hook','knee'],['body','hook','upper']], punish:.6},
+  kicker:  {name:'Kickboxer',grap:.1,       aggr:.65,react:.68,side:.2, range:1.25,combos:[['legL'],['jab','hkickL'],['bkickL','cross'],['leg'],['jab','leg'],['jab','cross','hkick'],['bkick'],['hkick'],['sbk'],['jab','shk'],['jab','cross','bkick'],['teep'],['jab','hkick'],['leg','hkick'],['leg','legL'],['teep','hkick'],['bkick','shk'],['jab','cross','shk'],['jab','fknee']], close:[['teep'],['bkick'],['hook','leg'],['knee'],['jab','knee'],['fknee'],['knee','bkick']], punish:.7},
+  boxer:   {name:'Boxer',grap:.05,           aggr:.65,react:.82,side:.45,range:1.05,combos:[['jab','cross','hookR'],['jab','upperL','cross'],['jab'],['jab','jab'],['jab','cross'],['jab','cross','hook'],['jab','body'],['cross','hook','cross'],['jab','jab','cross','hookR'],['bodyL','hookR','cross'],['jab','body','cross']], close:[['hook','upper'],['body','hook'],['upper','hook'],['jab','body','hook']], punish:.85},
+  brawler: {name:'Brawler',grap:.17,         aggr:.8, react:.38,side:.05,range:1.0, combos:[['superman'],['overhand'],['jab','overhand'],['hook'],['cross','hook'],['hook','hook'],['upper'],['hkick'],['cross'],['jab','superman','hook'],['hookR','upper'],['overhand','hook'],['cross','overhand']], close:[['hook','upper'],['upper'],['elbow'],['hook','elbow'],['hook','upper','hook']], punish:.5},
+  wrestler:{name:'Wrestler',grap:.62,subPref:.25,gnpPref:.8,aggr:.72,react:.6,side:.15,range:1.0,combos:[['jab','cross'],['jab'],['jab','overhand'],['leg'],['jab','cross','hook'],['cross','hook'],['jab','td'],['cross','td'],['jab','cross','td'],['jab','clinch']], close:[['hook','upper'],['knee'],['elbow'],['upper'],['knee','td'],['hook','clinch']], punish:.6},
+  bjj:     {name:'Jiu-jitsu ace',grap:.48,subPref:.85,gnpPref:.3,aggr:.55,react:.62,side:.2,range:1.1,combos:[['jab'],['jab','cross'],['teep'],['leg'],['jab','legL'],['jab','jab','cross'],['jab','clinch'],['cross','td'],['teep','clinch']], close:[['knee'],['upper'],['hook'],['knee','td'],['clinch','td']], punish:.6},
+  mma:     {name:'All-rounder',grap:.32,subPref:.5,gnpPref:.6,aggr:.7,react:.7,side:.3,range:1.05,combos:[['jab','cross','hkick'],['jab','cross'],['leg'],['jab','body'],['jab','cross','hook'],['bkick'],['jab','leg'],['cross','hook','leg'],['jab','td'],['cross','td'],['jab','cross','fknee'],['jab','clinch']], close:[['hook','upper'],['knee'],['elbow'],['body','hook'],['knee','upper']], punish:.75},
+  sniper:  {name:'Rangy striker',grap:.06,   aggr:.55,react:.75,side:.3, range:1.3, combos:[['jab'],['jab','cross'],['teep'],['leg'],['jab','teep'],['jab','leg'],['cross','hkick'],['sbk'],['jab','jab','cross'],['leg','teep']], close:[['teep'],['upper'],['elbow'],['knee']], punish:.8}
 };
 /* how each style carries itself: keep = preferred distance (metres, + is further out), lead = how often he starts the
    exchange, back = how often he steps out of the pocket instead of staying to trade */
@@ -1993,6 +2029,59 @@ const SIGS={counter:[['the counter right hand',['cross']],['the pull counter',['
   mma:[['the one-two head kick',['jab','cross','hkick']],['the punch into the takedown',['cross','td']]],
   sniper:[['the teep',['teep']],['the long right hand',['jab','cross']],['the leg kick',['leg']]]};
 function sigFor(id,style){ const L=SIGS[style]||SIGS.mma; let h=0; for(const ch of String(id)) h=(h*31+ch.charCodeAt(0))%997; const s=L[h%L.length]; return {name:s[0],combo:s[1]}; }
+/* fighting plans: the style gives the base, the man gives it a flavour. Some wrestlers shoot all night, some kickers
+   live at range, boxers only punch, and a few showmen reach for the highlight reel: flying knees, spins, Superman punches. */
+const SHOWMAN={haddad:.88,santos:.92,duarte:.66,moala:.55,okafor:.46,fifita:.5,walsh:.36,adeye:.35,kirby:.25,salgad:.4,whitlohw:.4,breckihw:.45};
+const FLASH_COMBOS=[['fknee'],['superman'],['sbk'],['shk'],['shsk'],['hkick'],['jab','superman'],['jab','shk'],['jab','fknee'],['cross','sbk'],['teep','shk'],['jab','cross','fknee'],['jab','hkick'],['hook','sbk']];
+function aiPattern(style,id){
+  let h=0; for(const ch of String(id||style||'')) h=(h*33+ch.charCodeAt(0))%977;
+  const blk=({boxer:{head:.26,body:.12,leg:.05},kicker:{head:.2,body:.15,leg:.25},wrestler:{head:.15,body:.25,leg:.06},bjj:{head:.18,body:.2,leg:.1},brawler:{head:.1,body:.16,leg:.08},pressure:{head:.2,body:.3,leg:.12},counter:{head:.3,body:.22,leg:.18},sniper:{head:.22,body:.15,leg:.2},mma:{head:.2,body:.2,leg:.18}}[style])||{head:.2,body:.2,leg:.18};
+  const kind=style||'mma';
+  const flair=clamp((SHOWMAN[id]||0)+(kind==='kicker'?.08:kind==='brawler'?.06:0)+((h%7===0)?.16:0),0,1);
+  return {kind,flair,blk,
+    kick:({kicker:1.7,brawler:1.12,mma:1.05,sniper:1.08,counter:.9,pressure:.75,wrestler:.45,bjj:.4,boxer:.04})[style]||1,
+    td:({wrestler:2.1,bjj:1.6,mma:1.35,pressure:.9,brawler:.7,counter:.6,kicker:.45,sniper:.4,boxer:.4})[style]||.8,
+    body:(style==='pressure'?1.45:style==='boxer'?1.15:style==='bjj'?.85:1)};
+}
+function aiPickCombo(f,close){
+  const pat=AI.pat||{flair:0,kick:1,td:1,body:1,kind:'mma'}, pool=(close?AI.st.close:AI.st.combos)||[['jab']];
+  if(pat.flair&&f.stamina>28&&game.t-(AI.flashT||-9)>3&&Math.random()<(close?.13:.26)*pat.flair){
+    AI.flashT=game.t;
+    const FL=pat.kind==='boxer'?[['superman'],['jab','superman'],['overhand','hookR']]:(pat.kind==='wrestler'||pat.kind==='bjj')?[['superman'],['fknee'],['jab','fknee']]:FLASH_COMBOS;
+    const c=pick(FL); if(!close||inRange(f,c[0])) return c.slice();
+  }
+  const w=pool.map(c=>{ let k=1; for(const key of c){
+      if(key==='td'||key==='clinch'){ k*=close?pat.td*.55:pat.td; continue; }
+      const dd=SD(key); if(isFoot(dd)) k*=pat.kick; if(dd&&dd.zone==='body') k*=pat.body; }
+    return Math.max(.05,k); });
+  let sum=0; for(const k of w) sum+=k; let r=Math.random()*sum;
+  for(let i=0;i<pool.length;i++){ r-=w[i]; if(r<=0) return pool[i].slice(); }
+  return pool[pool.length-1].slice();
+}
+/* recognition: the computer learns which zone you go to. Three or four body shots in a row and his elbows drop:
+   he covers the body almost every time, and that leaves his chin open. Same for the legs and the head. */
+function aiNoteThrow(zone){
+  const run=AI.run||(AI.run={zone:null,n:0,t:-9});
+  run.n=(run.zone===zone&&game.t-run.t<1.7)?run.n+1:1; run.zone=zone; run.t=game.t;
+  const A=AI.adapt||(AI.adapt={head:0,body:0,leg:0}), step=[0,.05,.15,.32,.24][Math.min(4,run.n)];
+  A[zone]=clamp(A[zone]+step*(zone==='body'?1.12:1),0,1);
+  for(const k in A) if(k!==zone) A[k]=Math.max(0,A[k]-step*.16);
+}
+function aiLearn(zone,blocked){
+  const A=AI.adapt; if(!A) return;
+  A[zone]=clamp(A[zone]+(blocked?.04:zone==='head'?.09:.15),0,1);
+  if(!blocked) for(const k in A) if(k!==zone) A[k]=Math.max(0,A[k]-.05);
+}
+function aiDefend(f,key,zone){
+  const A=AI.adapt||{head:0,body:0,leg:0}, blk=(AI.pat&&AI.pat.blk)||{head:.2,body:.2,leg:.18}, rr=Math.random(), ah=A.head, ab=A.body, al=A.leg;
+  if(zone==='body') return rr<clamp(.55+blk.body*.5+ab*.46-ah*.12,.25,.97)?'block':'back';
+  if(zone==='leg') return rr<clamp(.32+AI.skill*.26+blk.leg*.7+al*.52,.2,.98)?'check':'back';
+  const low=clamp(ab*.62+al*.2,0,.72);                               // worried about the body or the legs: the chin is bare
+  if(key==='hkick'||key==='hkickL'||key==='shk'||key==='shsk'){ const hd=clamp(.42*(1-low*.8)+ah*.2,.04,.9); if(rr<hd) return 'duck'; if(rr<hd+.24+ah*.15) return 'back'; if(rr<hd+.4+ah*.1) return 'block'; return 'none'; }
+  if(key==='overhand'){ const p=clamp((.26+ah*.15)*(1-low*.7),.05,.5); if(rr<p) return 'side'; if(rr<p+.28+ah*.2-low*.3) return 'block'; return 'none'; }
+  const sd=clamp(AI.st.side||.2,0,.6), pSide=clamp((sd+ah*.16)*(1-low*.85),.02,.58), pDuck=clamp((.28+ah*.16)*(1-low*.8),.02,.58), pBlock=clamp(blk.head*.62+ah*.52-low*1.25,.01,.86);
+  if(rr<pSide) return 'side'; if(rr<pSide+pDuck) return 'duck'; if(rr<pSide+pDuck+pBlock) return 'block'; return 'none';
+}
 /* how the computer answers a shot it has read: duck under the hook, sway back from the uppercut, check the kick, then counter */
 function aiPunish(f,key){
   const foot=/^(leg|hkick|bkick|teep|shk|sbk|fknee|knee)/.test(key), body=/^(body|bhook)/.test(key),
@@ -2010,6 +2099,7 @@ function aiPunish(f,key){
 function aiThink(f,dt,t){
   const o=f.opp, d=hdist(f,o);
   AI.read=Math.max(0,(AI.read||0)-dt*.05);                    // he forgets a pattern slowly, so you can change it up
+  if(AI.adapt){ const kd=dt*(.035+AI.skill*.018); for(const z in AI.adapt) AI.adapt[z]=Math.max(0,AI.adapt[z]-kd*(.55+AI.adapt[z]*.9)); }   // zone reads fade slowly: change your target and he re-learns
   f.duckIn=0; f.blockIn=0; f.lowIn=0; f.moveF=0; f.moveS=0;
   if(f.state==='down'){
     if(f.final) return;
@@ -2054,6 +2144,7 @@ function aiThink(f,dt,t){
     const key=o.strike.key, zone=o.strike.def.zone;
     (AI.hist||(AI.hist=[])).push({t:game.t,key,zone});
     AI.hist=AI.hist.filter(h=>game.t-h.t<2.6);
+    aiNoteThrow(zone);
     const sameKey=AI.hist.filter(h=>h.key===key).length, sameZone=AI.hist.filter(h=>h.zone===zone).length;
     if(sameKey>=3||(sameKey>=2&&sameZone>=6)) AI.read=Math.min(1,(AI.read||0)+.34);   // a real combination is fine; the same shot over and over is not
     if((AI.read||0)>.12&&f.state==='idle'&&f.stun<=0&&f.recover<=0&&Math.random()<AI.read*(.5+AI.skill*.45)){
@@ -2082,11 +2173,11 @@ function aiThink(f,dt,t){
   const os=o.strike;
   if(os&&os.id!==AI.seen){
     AI.seen=os.id;
-    if(f.state==='idle'&&Math.random()<AI.react*(game.t-AI.lastDodge<.7?.35:1)&&dist3(f.pose.head,originOf(o,os.def))<os.def.reach*SC+zr('head')+.08){
-      const rr=Math.random();
-      const sd=AI.st.side; AI.dodge=os.def.zone==='body'?(rr<.7?'block':'back'):os.def.zone==='leg'?(rr<.45+AI.skill*.3?'check':'back'):(os.key==='hkick'||os.key==='shk')?(rr<.5?'duck':rr<.8?'back':'block'):os.key==='overhand'?(rr<.4?'side':rr<.7?'block':'back'):(rr<sd?'side':rr<sd+.3?'duck':rr<sd+.6?'block':'back');
+    const hot=(AI.adapt&&AI.adapt[os.def.zone])||0;   // a zone you keep going back to is read faster and covered harder
+    if(f.state==='idle'&&Math.random()<clamp(AI.react*(game.t-AI.lastDodge<.7?.35:1)+hot*.22,.04,.99)&&dist3(f.pose.head,originOf(o,os.def))<os.def.reach*SC+zr('head')+.08){
+      AI.dodge=aiDefend(f,os.key,os.def.zone);
       AI.sided=false; AI.lastDodge=game.t;
-      AI.dodgeDelay=rnd(.08,.2); AI.dodgeT=AI.dodge==='check'?.45:AI.dodge==='duck'?.42:AI.dodge==='block'?.5:AI.dodge==='side'?.1:.3;
+      AI.dodgeDelay=rnd(.08,.2)*(1-.75*hot); AI.dodgeT=AI.dodge==='check'?.45:AI.dodge==='duck'?.42:AI.dodge==='block'?.5:AI.dodge==='side'?.1:.3;   // a zone he is watching for comes up in time to meet the shot
     }
   }
   if(AI.moveT>0){ AI.moveT-=dt; if(!f.moveF&&!f.moveS){ f.moveF=AI.mF; f.moveS=AI.mS*circ; } }
@@ -2105,10 +2196,10 @@ function aiDecide(f,o,d){
   if(f.wob>.35){ aiMove(-1,Math.random()<.5?.8:-.8,rnd(.3,.6)); return; }   // hurt: get out of the pocket at an angle
   if(f.cl) return;
   if(f.koShot&&Math.random()<.6){ AI.combo=[f.koShot]; return; }           // chapter 9: Bendor keeps hunting his one flashy finish
-  const gp=(AI.st.grap||0)*(.7+.5*AI.skill);
+  const gp=(AI.st.grap||0)*(.7+.5*AI.skill)*((AI.pat&&AI.pat.td)||1);
   if(!f.koShot&&game.t>(AI.gCd||0)&&f.stamina>30&&o.state!=='down'){        // grapplers mix in clinches and level changes
     if(d<1.12&&Math.random()<gp*.3){ AI.gCd=game.t+rnd(4,8); grappleAct(f,'clinch'); return; }
-    if(d>.85&&d<1.9&&Math.random()<gp*.2*((o.state==='strike'||o.recover>.1)?2.5:1)){ AI.gCd=game.t+rnd(4,9)*(1.3-gp*.6); grappleAct(f,'td'); return; }   // real wrestlers shoot often, and again soon after
+    if(d>.85&&d<1.9&&Math.random()<gp*.22*((o.state==='strike'||o.recover>.1)?2.6:1)){ AI.gCd=game.t+rnd(4,9)*(1.3-gp*.6); grappleAct(f,'td'); return; }   // real wrestlers shoot often, and again soon after
   }
   // pacing: a real fighter manages his gas tank. Below his reserve he stops starting exchanges and circles to breathe
   const reserve=(38-14*AI.skill)*(f.stamMax/100), tired=f.stamina<reserve;
@@ -2116,7 +2207,7 @@ function aiDecide(f,o,d){
   const vulnerable=(o.state==='strike'&&o.strike.phase==='ret')||o.recover>.15||o.stun>.1;
   if(tired&&!(vulnerable&&f.stamina>14)){ if(d<1.9) aiMove(-.7,Math.random()<.5?.9:-.9,rnd(.4,.8)); else aiMove(0,.9,rnd(.4,.8)); return; }
   if(vulnerable&&d<=1.3&&Math.random()<(.5+AI.skill*.4)*AI.st.punish){ AI.combo=pick([['cross'],['cross','hook'],['hook','cross'],['jab','cross'],['body','hook']]).slice(); return; }
-  const FE=STYLE_FEEL[AI.styleKey]||STYLE_FEEL.mma, R0=AI.st.range*1.12+FE.keep;      // each style has its own range
+  const pk=AI.pat&&AI.pat.kind, FE=STYLE_FEEL[AI.styleKey]||STYLE_FEEL.mma, R0=AI.st.range*1.12+FE.keep+(pk==='kicker'?.12:(pk==='wrestler'||pk==='bjj')?-.05:0);      // each style has its own range
   if(d>R0+.55){ aiMove(1,.4,rnd(.35,.8)); return; }
   if(d>R0+.15){
     if(Math.random()<.55+ag*.3) aiMove(.6,.9,rnd(.2,.5)); else aiMove(-.3,.9,rnd(.15,.35));
@@ -2124,12 +2215,12 @@ function aiDecide(f,o,d){
   }
   if(d>R0-.15){
     const r=Math.random();
-    if(r<ag*FE.lead){ if(AI.sig&&Math.random()<.3){ AI.combo=AI.sig.combo.slice(); AI.sigT=game.t; } else AI.combo=pick(AI.st.combos).slice(); }
+    if(r<ag*FE.lead){ if(AI.sig&&Math.random()<.3){ AI.combo=AI.sig.combo.slice(); AI.sigT=game.t; } else AI.combo=aiPickCombo(f,false); }
     else if(r<ag+.2) aiMove(-.5,1,rnd(.25,.5));
     else AI.combo=Math.random()<.6?['jab']:['jab','cross'];
     return;
   }
-  if(Math.random()<1-FE.back) AI.combo=pick(AI.st.close).slice();
+  if(Math.random()<1-FE.back) AI.combo=aiPickCombo(f,true);
   else aiMove(-.8,.6,rnd(.25,.5));          // rangy fighters prefer to step back out
 }
 
@@ -3378,7 +3469,7 @@ function drawHead(f,g,L,sk,hd,ch,scale,tag=1){
   const colors={a:rgba(sk,.56),b:rgba(sk,.84),c:rgba(sk,1.04),d:rgba(sk,1.22),
     x:rgba([26,17,20],1),w:hurt?rgba([100,34,38],1):rgba([239,222,194],.97),
     k:rgba(L.hair,.94),h:rgba(highlight,1),r:rgba(L.hair,.58),s:rgba(sk,.46)};
-  const damage=f.hp?f.hp.head.perm:100, outline=rgba([14,12,16],1);
+  const damage=f.hp?(f.headWear!=null?clamp(100-f.headWear*.42,0,100):f.hp.head.perm):100, outline=rgba([14,12,16],1);
   const edge=Math.ceil(size*1.9), cx=Math.round(hd.x), cy=Math.round(hd.y);
   const pixels=SPR.u32, ids=SPR.id, stride=SPR.w;
   for(let pass=onMat?0:1;pass<=1;pass++){
@@ -4336,11 +4427,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const SKILL_BY_RANK=Array.from({length:18},(_,i)=>+(.86-i*.022).toFixed(3));   // champion .86 down to unranked
 /* AI difficulty: how often he throws (pace = time between decisions), how well he reads you, and how hard he hits */
 const DIFF={
-  easy:  {name:'Easy',  skill:-.45,react:.3, aggr:.72,pace:1.8, power:.66,chin:.75},
-  normal:{name:'Normal',skill:-.28,react:.56,aggr:.88,pace:1.32,power:.82,chin:.86},
-  hard:  {name:'Hard',  skill:-.19,react:.67,aggr:.96,pace:1.16,power:.88,chin:.9},
-  pro:   {name:'Pro',   skill:.18, react:1.2,aggr:1.5, pace:.6, power:1.15,chin:1.12},
-  legendary:{name:'Legendary',skill:.34,react:1.4,aggr:1.7,pace:.5,power:1.3,chin:1.2}
+  easy:  {name:'Easy',  skill:-.45,react:.3, aggr:.72,pace:1.8, power:.66,chin:.75, rock:.9},
+  normal:{name:'Normal',skill:-.28,react:.56,aggr:.88,pace:1.32,power:.82,chin:.86, rock:.78},
+  hard:  {name:'Hard',  skill:-.19,react:.67,aggr:.96,pace:1.16,power:.88,chin:.9,  rock:.64},
+  pro:   {name:'Pro',   skill:.18, react:1.2,aggr:1.5, pace:.6, power:1.15,chin:1.12,rock:.46},
+  legendary:{name:'Legendary',skill:.34,react:1.4,aggr:1.7,pace:.5,power:1.3,chin:1.2,rock:.32}
 };
 /* game speed: the whole fight runs on this clock (strikes, footwork, the computer). The round clock stays in real seconds. */
 const SPEEDS={relaxed:{name:'Relaxed',k:.74},standard:{name:'Standard',k:.85},arcade:{name:'Arcade',k:1}};
@@ -5954,10 +6045,10 @@ function beginRound(){
   game.state='intro'; game.introT=game.cd?4.5:2.6; game.introLen=game.introT; game.cd=false; game.time=ROUND_T; game.slow=1; game.paused=false;
   for(const f of [P,E]){
     f.x=f===P?-3.3:3.3; f.z=0; f.gnp=0; f.gnpOn=false; f.gpDmg=0; f.tko=false; f.fdx=-1; f.fdz=0; f.yaw=f===P?0:Math.PI; f.vx=f.vz=f.kx=f.kz=0; f.moveF=f.moveS=0; f.slip.t=9; f.dodgeCd=0; f.phi=.7; f.state='idle'; f.strike=null; f.buffer=null; f.recover=0; f.stun=0; f.fall=0; f.downT=0; f.getting=false; f.final=false; f.koStand=false; f.flashKO=false;
-    f.rock=0; f.wob=0; f.duck=0; f.duckIn=0; f.lastKey=''; f.chainN=0; f.lastImp=-9; f.ft=null; f.guard=100; f.guardBrk=0; f.gHitT=9; grapReset(f); f.rscore=0; f.rkd=0; f.rlanded=0; f.rthrown=0; f.rtaken=0; f.rd={dmg:0,sig:0,rocks:0,hurtT:0,segs:0,s0:0};
+    f.rock=0; f.wob=0; f.duck=0; f.duckIn=0; f.openT=0; f.lastKey=''; f.chainN=0; f.lastImp=-9; f.ft=null; f.guard=100; f.guardBrk=0; f.gHitT=9; grapReset(f); f.rscore=0; f.rkd=0; f.rlanded=0; f.rthrown=0; f.rtaken=0; f.rd={dmg:0,sig:0,rocks:0,hurtT:0,segs:0,s0:0};
     f.hd={u:0,v:0,y:0,vu:0,vv:0,vy:0}; f.leanA=.08; f.leanV=0; f.unans=0; f.unN=0; f.outLog=[]; f.lastThrowT=-9;
     if(game.round>1){ f.stamMax=Math.min(100,f.stamMax+7); f.stamina=f.stamMax; for(const k in f.hp){ const z=f.hp[k]; z.perm=Math.min(100,z.perm+4); z.cur=z.perm; z.t=9; } }   // the corner patches up some damage between rounds
-    else { f.stamina=100; f.stamMax=100; for(const k in f.hp) f.hp[k]={cur:100,perm:100,t:9}; }
+    else { f.stamina=100; f.stamMax=100; f.headWear=0; f.cut=0; for(const k in f.hp) f.hp[k]={cur:100,perm:100,t:9}; }
     f.health=f.hp.head.cur; f.rd.sm0=f.stamMax;
   }
   const mp=(game.match||{}).p||{};
@@ -5967,7 +6058,9 @@ function beginRound(){
   }
   const em=(game.match||defaultMatch()).e, st=STYLES[em.style]||STYLES.counter, sk=em.skill||.7, rr=game.round-1;
   const D=DIFF[(game.match&&game.match.diffK)||diff];
-  Object.assign(AI,{st,styleKey:em.style||'counter',sig:em.sig||(em.id?sigFor(em.id,em.style||'counter'):null),sigT:-9,combo:[],dodgeT:0,dodgeDelay:0,moveT:0,mF:0,mS:0,sided:false,hitRoll:false,pace:D.pace,skill:clamp(sk+.06+.04*rr+D.skill,.15,.98),react:clamp((st.react*(.8+.45*sk)+.04*rr)*D.react,.1,.97),aggr:(st.aggr*(.8+.3*sk)+.04*rr)*D.aggr});
+  const pat=aiPattern(em.style||'counter',em.id||em.name||'');
+  Object.assign(AI,{st,styleKey:em.style||'counter',pat,sig:em.sig||(em.id?sigFor(em.id,em.style||'counter'):null),sigT:-9,combo:[],dodgeT:0,dodgeDelay:0,moveT:0,mF:0,mS:0,sided:false,hitRoll:false,pace:D.pace,skill:clamp(sk+.06+.04*rr+D.skill,.15,.98),react:clamp((st.react*(.8+.45*sk)+.04*rr)*D.react,.1,.97),aggr:(st.aggr*(.8+.3*sk)+.04*rr)*D.aggr});
+  if(game.round===1){ AI.adapt={head:0,body:0,leg:0}; AI.run={zone:null,n:0,t:-9}; AI.hist=[]; AI.read=0; AI.flashT=-9; }   // new fight: he starts clean
   if(game.match&&game.match.camp==='study'){ AI.react*=.85; AI.skill*=.95; }
   if(game.match&&game.match.boss2){ AI.react=Math.min(.97,AI.react*1.1); AI.skill=Math.min(.98,AI.skill+.07); AI.aggr*=1.08; }
   if(game.match&&game.match.boss){ AI.pace=.3; AI.aggr=1.9; AI.skill=.92; }   // chapter 6: he walks you down and does not stop
