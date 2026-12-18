@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.21 · 18 Dec 2026';
+const VER='v1.22 · 18 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1118,7 +1118,7 @@ function startStrike(f,key){
   if(d.hop){ f.kx+=f.Fx*2.6; f.kz+=f.Fz*2.6; }                         // superman: the hop covers ground before the punch
   if(f.chainN>1){ const z=zonePt(f.opp,d.zone), org=originOf(f,d), ex=dist3(z,org)-(RCH(f,d)+zr(d.zone)*.5);   // follow him: step in to close the gap the last shot opened
     if(ex>0){ const m=Math.min(ex,.4)*6.5; f.kx+=f.Fx*m; f.kz+=f.Fz*m; } }   // impact time is set when the strike lands or extends
-  f.state='strike'; f.thrown++; f.rthrown++;
+  f.state='strike'; f.abort=0; f.thrown++; f.rthrown++;
   if(f.fs){ const F=f.fs; F.thr++; if(!isGnp(key)||key==='gnpE') F.sigA++; if(!isGnp(key)){ if(d.zone==='head') F.hA++; else if(d.zone==='body') F.bA++; else F.lA++; } }
   /* CARDIO (modelled on how EA's UFC games price strikes): every strike has a base cost C. Half is paid when you throw it, the
      rest when it lands or misses: landed 1x C, blocked 1.18x, missed 1.8x, slipped or ducked 2.8x. A small part of every
@@ -1567,7 +1567,8 @@ function simulate(dt,t,active){
   groundPose();
   if(active&&!VS&&!(game.match&&game.match.mode==='tut')) aiThink(E,dt,t);
   for(const f of fs){
-    if(f.state==='strike'&&f.strike&&(f.blockIn||f.duckIn||f.lowIn||(isHuman(f)&&Math.abs(f.moveS)+Math.abs(f.moveF)>.7&&!f.buffer&&!qOf(f).length))&&(f.strike.phase==='ret'||f.strike.phase==='hold')){ f.strike=null; f.state='idle'; f.recover=0; f.buffer=null; if(isHuman(f)) qOf(f).length=0; }   // walking only cancels the tail when no combo is queued
+    const fAb=f.abort&&f.strike&&(f.strike.phase==='wind'||f.strike.phase==='ext');
+    if(f.state==='strike'&&f.strike&&(f.blockIn||f.duckIn||f.lowIn||fAb||(isHuman(f)&&Math.abs(f.moveS)+Math.abs(f.moveF)>.7&&!f.buffer&&!qOf(f).length))&&(fAb||f.strike.phase==='ret'||f.strike.phase==='hold')){ f.strike=null; f.state='idle'; f.recover=0; f.buffer=null; f.abort=0; if(isHuman(f)) qOf(f).length=0; }   // walking only cancels the tail when no combo is queued
     if(f.buffer&&f.state==='strike'&&f.strike&&f.strike.phase==='ret'&&(f.strike.hit||isHuman(f))&&gapLeft(f,f.buffer.key)<=0){
       const s=f.strike, k=(s.t-s.dw-s.de-(s.dh||s.def.hold))/(s.dr||s.def.ret*s.tm);
       if(k>.1){ f.strike=null; f.state='idle'; f.recover=0; }
@@ -2083,6 +2084,17 @@ function aiLearn(zone,blocked){
   if(!blocked) for(const k in A) if(k!==zone) A[k]=Math.max(0,A[k]-.05);
   aiReadPop(was,zone);
 }
+/* the computer answers an incoming shot it has noticed: guard, slip, duck or check, timed so it comes up just before the shot lands */
+function aiReactGuard(f,o,os,hot){
+  AI.dodge=aiDefend(f,os.key,os.def.zone);
+  AI.sided=false; AI.lastDodge=game.t;
+  const ti=Math.max(0,(os.dw||0)+(os.de||0)*.55-(os.t||0));
+  AI.dodgeDelay=hot>.18?clamp(ti-.09-(1-hot)*rnd(0,.12),0,.22):rnd(.08,.2);
+  AI.dodgeT=AI.dodge==='check'?.45:AI.dodge==='duck'?.42:AI.dodge==='block'?.5:AI.dodge==='side'?.1:.3;
+  if(hot>.45&&AI.dodge!=='none'){ AI.combo.length=0; if(f.state==='idle'&&f.recover<=0) f.buffer=null; }   // he stops feeding the counter and covers up
+  if(hot>.5&&(AI.dodge==='block'||AI.dodge==='duck'||AI.dodge==='check')&&f.state==='strike'&&f.strike&&(f.strike.phase==='wind'||f.strike.phase==='ext')) f.abort=1;   // drops his own shot to cover before the counter lands
+  if(AI.dodge==='block'&&AI.dodgeDelay<=0){ f.blockIn=1; if(ti<.085&&f.blk<.62) f.blk=.62; }   // a quick shot gets the guard up at once
+}
 function aiDefend(f,key,zone){
   const A=AI.adapt||{head:0,body:0,leg:0}, blk=(AI.pat&&AI.pat.blk)||{head:.2,body:.2,leg:.18}, rr=Math.random(), ah=A.head, ab=A.body, al=A.leg;
   if(zone==='leg') return rr<clamp(.28+AI.skill*.22+blk.leg*.6+al*.75,.2,.985)?'check':'back';
@@ -2184,20 +2196,19 @@ function aiThink(f,dt,t){
   }
   const os=o.strike;
   if(os&&os.id!==AI.seen){
-    AI.seen=os.id;
+    AI.seen=os.id; AI.pend=null;
     const hot=(AI.adapt&&AI.adapt[os.def.zone])||0;   // a zone you keep going back to is read faster and covered harder
     const canR=f.stun<=.14&&(f.state==='idle'||(f.state==='strike'&&f.strike&&(f.strike.phase==='ret'||f.strike.phase==='hold')));   // he can drop his own shot and guard if it is on the way back
     const rp=clamp(AI.react*(game.t-AI.lastDodge<.7?.35:1)+hot*.6+(hot>.55?.18:0),.04,.99);
-    if(canR&&Math.random()<rp&&dist3(f.pose.head,originOf(o,os.def))<os.def.reach*SC+zr('head')+.08){
-      AI.dodge=aiDefend(f,os.key,os.def.zone);
-      AI.sided=false; AI.lastDodge=game.t;
-      /* the shot lands in ti seconds: an unread shot comes too late for the fast punches, a read zone gets the guard
-         up just before the glove arrives */
-      const ti=Math.max(0,(os.dw||0)+(os.de||0)*.55-(os.t||0));
-      AI.dodgeDelay=hot>.18?clamp(ti-.09-(1-hot)*rnd(0,.12),0,.22):rnd(.08,.2);
-      AI.dodgeT=AI.dodge==='check'?.45:AI.dodge==='duck'?.42:AI.dodge==='block'?.5:AI.dodge==='side'?.1:.3;
-      if(hot>.45&&AI.dodge!=='none'){ AI.combo.length=0; if(f.state==='idle'&&f.recover<=0) f.buffer=null; }   // he stops feeding the counter and covers up
-    }
+    const near=dist3(f.pose.head,originOf(o,os.def))<os.def.reach*SC+zr('head')+.08;
+    if(canR&&near&&Math.random()<rp) aiReactGuard(f,o,os,hot);
+    else if(!near||hot>.35) AI.pend={id:os.id,key:os.key,zone:os.def.zone};   // busy or a beat late: try again while the shot is still on its way
+  }
+  const pd=AI.pend;
+  if(pd&&os&&os.id===pd.id&&os.phase!=='ret'&&f.stun<=.14&&(f.state==='idle'||(f.state==='strike'&&f.strike&&(f.strike.phase==='ret'||f.strike.phase==='hold')))){
+    const hot=(AI.adapt&&AI.adapt[pd.zone])||0, ti=Math.max(0,(os.dw||0)+(os.de||0)*.55-(os.t||0));
+    if(ti<=.03) AI.pend=null;
+    else if(hot>.35&&dist3(f.pose.head,originOf(o,os.def))<os.def.reach*SC+zr('head')+.08){ AI.pend=null; aiReactGuard(f,o,os,hot); }
   }
   if(AI.moveT>0){ AI.moveT-=dt; if(!f.moveF&&!f.moveS){ f.moveF=AI.mF; f.moveS=AI.mS*circ; } }
   if(AI.combo.length&&f.state==='idle'&&f.recover<=0&&f.stun<=0&&f.wob<.4&&AI.dodgeT<=0){
@@ -6080,7 +6091,7 @@ function beginRound(){
   const D=DIFF[(game.match&&game.match.diffK)||diff];
   const pat=aiPattern(em.style||'counter',em.id||em.name||'');
   Object.assign(AI,{st,styleKey:em.style||'counter',pat,sig:em.sig||(em.id?sigFor(em.id,em.style||'counter'):null),sigT:-9,combo:[],dodgeT:0,dodgeDelay:0,moveT:0,mF:0,mS:0,sided:false,hitRoll:false,pace:D.pace,skill:clamp(sk+.06+.04*rr+D.skill,.15,.98),react:clamp((st.react*(.8+.45*sk)+.04*rr)*D.react,.1,.97),aggr:(st.aggr*(.8+.3*sk)+.04*rr)*D.aggr});
-  if(game.round===1){ AI.adapt={head:0,body:0,leg:0}; AI.run={zone:null,n:0,t:-9}; AI.hist=[]; AI.read=0; AI.flashT=-9; }   // new fight: he starts clean
+  if(game.round===1){ AI.adapt={head:0,body:0,leg:0}; AI.run={zone:null,n:0,t:-9}; AI.hist=[]; AI.read=0; AI.flashT=-9; AI.pend=null; }   // new fight: he starts clean
   if(game.match&&game.match.camp==='study'){ AI.react*=.85; AI.skill*=.95; }
   if(game.match&&game.match.boss2){ AI.react=Math.min(.97,AI.react*1.1); AI.skill=Math.min(.98,AI.skill+.07); AI.aggr*=1.08; }
   if(game.match&&game.match.boss){ AI.pace=.3; AI.aggr=1.9; AI.skill=.92; }   // chapter 6: he walks you down and does not stop
