@@ -324,7 +324,7 @@ const cv=$('hud'), ctx=cv.getContext('2d'), probe=$('probe'), ov=$('ov'), muteBt
 
 
 /* build stamp, shown in the bottom corner of the main menu: bump it on every change you publish */
-const VER='v1.20 · 18 Dec 2026';
+const VER='v1.21 · 18 Dec 2026';
 
 /* ---------- strike table ----------
    reach = max glove/foot distance from shoulder (hands) or hip (feet). ch = chamber point relative to that origin. */
@@ -1234,6 +1234,10 @@ function resolveHit(a,o,s,pos,z){
        and once a cut opens or the eye swells, the head is an easier, more punishing target. */
     const ramp=1+clamp((o.headWear||0)/160,0,1)*.85+(game.round-1)*.05, cutM=o.cut>=2?1.22:o.cut>=1?1.12:1;
     dmg*=ramp*cutM;
+  }else if(d.zone==='body'){
+    /* a low gas tank has nothing to absorb body shots with: tired and empty fighters take more to the body */
+    const gasM=clamp(1-o.stamina/Math.max(1,o.stamMax),0,1), tank=clamp(1-o.stamMax/100,0,1);
+    dmg*=1+clamp(gasM+tank*.35,0,1)*.85;
   }
   zoneDmg(o,d.zone,dmg*ZDMG[d.zone]);
   if(o===E&&!VS&&!NET.on&&game.state==='fight') aiLearn(d.zone,blocked);
@@ -1563,7 +1567,7 @@ function simulate(dt,t,active){
   groundPose();
   if(active&&!VS&&!(game.match&&game.match.mode==='tut')) aiThink(E,dt,t);
   for(const f of fs){
-    if(f.state==='strike'&&f.strike&&(f.blockIn||f.duckIn||(isHuman(f)&&Math.abs(f.moveS)+Math.abs(f.moveF)>.7&&!f.buffer&&!qOf(f).length))&&(f.strike.phase==='ret'||f.strike.phase==='hold')){ f.strike=null; f.state='idle'; f.recover=0; f.buffer=null; if(isHuman(f)) qOf(f).length=0; }   // walking only cancels the tail when no combo is queued
+    if(f.state==='strike'&&f.strike&&(f.blockIn||f.duckIn||f.lowIn||(isHuman(f)&&Math.abs(f.moveS)+Math.abs(f.moveF)>.7&&!f.buffer&&!qOf(f).length))&&(f.strike.phase==='ret'||f.strike.phase==='hold')){ f.strike=null; f.state='idle'; f.recover=0; f.buffer=null; if(isHuman(f)) qOf(f).length=0; }   // walking only cancels the tail when no combo is queued
     if(f.buffer&&f.state==='strike'&&f.strike&&f.strike.phase==='ret'&&(f.strike.hit||isHuman(f))&&gapLeft(f,f.buffer.key)<=0){
       const s=f.strike, k=(s.t-s.dw-s.de-(s.dh||s.def.hold))/(s.dr||s.def.ret*s.tm);
       if(k>.1){ f.strike=null; f.state='idle'; f.recover=0; }
@@ -2062,24 +2066,32 @@ function aiPickCombo(f,close){
    he covers the body almost every time, and that leaves his chin open. Same for the legs and the head. */
 function aiNoteThrow(zone){
   const run=AI.run||(AI.run={zone:null,n:0,t:-9});
-  run.n=(run.zone===zone&&game.t-run.t<1.7)?run.n+1:1; run.zone=zone; run.t=game.t;
-  const A=AI.adapt||(AI.adapt={head:0,body:0,leg:0}), step=[0,.05,.15,.32,.24][Math.min(4,run.n)];
-  A[zone]=clamp(A[zone]+step*(zone==='body'?1.12:1),0,1);
+  run.n=(run.zone===zone&&game.t-run.t<2.0)?run.n+1:1; run.zone=zone; run.t=game.t;
+  const A=AI.adapt||(AI.adapt={head:0,body:0,leg:0}), step=[0,.08,.2,.34,.28][Math.min(4,run.n)], was=A[zone]||0;
+  A[zone]=clamp(A[zone]+step*(zone==='body'?1.15:1),0,1);
   for(const k in A) if(k!==zone) A[k]=Math.max(0,A[k]-step*.16);
+  aiReadPop(was,zone);
+}
+function aiReadPop(was,zone){
+  const A=AI.adapt; if(!A||!(was<.55&&A[zone]>=.55)) return;
+  if(E&&E.pose&&game.state==='fight'&&!VS&&game.t-(AI.rdPopT||-9)>2.4){ AI.rdPopT=game.t; popup({x:E.pose.head.x,y:E.pose.head.y+.62,z:E.pose.head.z},'READ IT','#f4c25b'); }
 }
 function aiLearn(zone,blocked){
   const A=AI.adapt; if(!A) return;
+  const was=A[zone]||0;
   A[zone]=clamp(A[zone]+(blocked?.04:zone==='head'?.09:.15),0,1);
   if(!blocked) for(const k in A) if(k!==zone) A[k]=Math.max(0,A[k]-.05);
+  aiReadPop(was,zone);
 }
 function aiDefend(f,key,zone){
   const A=AI.adapt||{head:0,body:0,leg:0}, blk=(AI.pat&&AI.pat.blk)||{head:.2,body:.2,leg:.18}, rr=Math.random(), ah=A.head, ab=A.body, al=A.leg;
-  if(zone==='body') return rr<clamp(.55+blk.body*.5+ab*.46-ah*.12,.25,.97)?'block':'back';
-  if(zone==='leg') return rr<clamp(.32+AI.skill*.26+blk.leg*.7+al*.52,.2,.98)?'check':'back';
+  if(zone==='leg') return rr<clamp(.28+AI.skill*.22+blk.leg*.6+al*.75,.2,.985)?'check':'back';
+  if(zone==='body') return rr<clamp(.42+blk.body*.45+ab*.78-ah*.15,.22,.985)?'block':'back';   // a read body puncher gets the elbows tight, almost every time
   const low=clamp(ab*.62+al*.2,0,.72);                               // worried about the body or the legs: the chin is bare
-  if(key==='hkick'||key==='hkickL'||key==='shk'||key==='shsk'){ const hd=clamp(.42*(1-low*.8)+ah*.2,.04,.9); if(rr<hd) return 'duck'; if(rr<hd+.24+ah*.15) return 'back'; if(rr<hd+.4+ah*.1) return 'block'; return 'none'; }
-  if(key==='overhand'){ const p=clamp((.26+ah*.15)*(1-low*.7),.05,.5); if(rr<p) return 'side'; if(rr<p+.28+ah*.2-low*.3) return 'block'; return 'none'; }
-  const sd=clamp(AI.st.side||.2,0,.6), pSide=clamp((sd+ah*.16)*(1-low*.85),.02,.58), pDuck=clamp((.28+ah*.16)*(1-low*.8),.02,.58), pBlock=clamp(blk.head*.62+ah*.52-low*1.25,.01,.86);
+  if(key==='hkick'||key==='hkickL'||key==='shk'||key==='shsk'){ const hd=clamp((.42+ah*.3)*(1-low*.8),.04,.94); if(rr<hd) return 'duck'; if(rr<hd+.24+ah*.2*(1-low)) return 'back'; if(rr<hd+.4+ah*.2*(1-low)) return 'block'; return 'none'; }
+  if(key==='overhand'){ const p=clamp((.26+ah*.4)*(1-low*.7),.05,.85); if(rr<p) return 'side'; if(rr<p+.28+ah*.35-low*.3) return 'block'; return 'none'; }
+  if(ah>=.5){ const pb=clamp(.5+ah*.47-low*1.1,.15,.97); if(rr<pb) return 'block'; }   // he knows the head shot is coming: the hands stay high
+  const sd=clamp(AI.st.side||.2,0,.6), pSide=clamp((sd+ah*.22)*(1-low*.85),.02,.62), pDuck=clamp((.22+ah*.3)*(1-low*.8),.02,.68), pBlock=clamp(blk.head*.5+ah*.82-low*1.25,.01,.94);
   if(rr<pSide) return 'side'; if(rr<pSide+pDuck) return 'duck'; if(rr<pSide+pDuck+pBlock) return 'block'; return 'none';
 }
 /* how the computer answers a shot it has read: duck under the hook, sway back from the uppercut, check the kick, then counter */
@@ -2099,7 +2111,7 @@ function aiPunish(f,key){
 function aiThink(f,dt,t){
   const o=f.opp, d=hdist(f,o);
   AI.read=Math.max(0,(AI.read||0)-dt*.05);                    // he forgets a pattern slowly, so you can change it up
-  if(AI.adapt){ const kd=dt*(.035+AI.skill*.018); for(const z in AI.adapt) AI.adapt[z]=Math.max(0,AI.adapt[z]-kd*(.55+AI.adapt[z]*.9)); }   // zone reads fade slowly: change your target and he re-learns
+  if(AI.adapt){ const kd=dt*(.03+AI.skill*.014); for(const z in AI.adapt) AI.adapt[z]=Math.max(0,AI.adapt[z]-kd*(.55+AI.adapt[z]*.9)); }   // zone reads fade slowly: change your target and he re-learns
   f.duckIn=0; f.blockIn=0; f.lowIn=0; f.moveF=0; f.moveS=0;
   if(f.state==='down'){
     if(f.final) return;
@@ -2133,7 +2145,7 @@ function aiThink(f,dt,t){
     }
     if(AI.dodge==='check') f.lowIn=1; else if(AI.dodge==='duck') f.duckIn=1; else if(AI.dodge==='block'){ if(f.guard<25) f.moveF=-1; else f.blockIn=1; }   // arms are gone: get out instead of covering
     else if(AI.dodge==='back') f.moveF=-1;
-    else if(AI.dodge==='side'){ if(!AI.sided){ AI.sided=true; if(doDodge(f,circ)&&Math.random()<.4+AI.skill*.4) AI.combo=pick([['cross'],['hook'],['cross','hook'],['body','hook']]).slice(); } }   // slip and fire back
+    else if(AI.dodge==='side'){ if(!AI.sided){ AI.sided=true; if(doDodge(f,circ)){ if(Math.random()<.4+AI.skill*.4) AI.combo=pick([['cross'],['hook'],['cross','hook'],['body','hook']]).slice(); } else AI.dodge='block'; } }   // slip and fire back; if the slip is not ready, cover up
   }
   if(f.hitT>.55&&!AI.hitRoll){ AI.hitRoll=true; if(Math.random()<.3+AI.react*.6){ AI.dodge='block'; AI.dodgeDelay=0; AI.dodgeT=.7; AI.combo.length=0; } }
   if(f.hitT<=0) AI.hitRoll=false;
@@ -2174,10 +2186,17 @@ function aiThink(f,dt,t){
   if(os&&os.id!==AI.seen){
     AI.seen=os.id;
     const hot=(AI.adapt&&AI.adapt[os.def.zone])||0;   // a zone you keep going back to is read faster and covered harder
-    if(f.state==='idle'&&Math.random()<clamp(AI.react*(game.t-AI.lastDodge<.7?.35:1)+hot*.22,.04,.99)&&dist3(f.pose.head,originOf(o,os.def))<os.def.reach*SC+zr('head')+.08){
+    const canR=f.stun<=.14&&(f.state==='idle'||(f.state==='strike'&&f.strike&&(f.strike.phase==='ret'||f.strike.phase==='hold')));   // he can drop his own shot and guard if it is on the way back
+    const rp=clamp(AI.react*(game.t-AI.lastDodge<.7?.35:1)+hot*.6+(hot>.55?.18:0),.04,.99);
+    if(canR&&Math.random()<rp&&dist3(f.pose.head,originOf(o,os.def))<os.def.reach*SC+zr('head')+.08){
       AI.dodge=aiDefend(f,os.key,os.def.zone);
       AI.sided=false; AI.lastDodge=game.t;
-      AI.dodgeDelay=rnd(.08,.2)*(1-.75*hot); AI.dodgeT=AI.dodge==='check'?.45:AI.dodge==='duck'?.42:AI.dodge==='block'?.5:AI.dodge==='side'?.1:.3;   // a zone he is watching for comes up in time to meet the shot
+      /* the shot lands in ti seconds: an unread shot comes too late for the fast punches, a read zone gets the guard
+         up just before the glove arrives */
+      const ti=Math.max(0,(os.dw||0)+(os.de||0)*.55-(os.t||0));
+      AI.dodgeDelay=hot>.18?clamp(ti-.09-(1-hot)*rnd(0,.12),0,.22):rnd(.08,.2);
+      AI.dodgeT=AI.dodge==='check'?.45:AI.dodge==='duck'?.42:AI.dodge==='block'?.5:AI.dodge==='side'?.1:.3;
+      if(hot>.45&&AI.dodge!=='none'){ AI.combo.length=0; if(f.state==='idle'&&f.recover<=0) f.buffer=null; }   // he stops feeding the counter and covers up
     }
   }
   if(AI.moveT>0){ AI.moveT-=dt; if(!f.moveF&&!f.moveS){ f.moveF=AI.mF; f.moveS=AI.mS*circ; } }
@@ -2215,7 +2234,8 @@ function aiDecide(f,o,d){
   }
   if(d>R0-.15){
     const r=Math.random();
-    if(r<ag*FE.lead){ if(AI.sig&&Math.random()<.3){ AI.combo=AI.sig.combo.slice(); AI.sigT=game.t; } else AI.combo=aiPickCombo(f,false); }
+    const reading=!!(AI.adapt&&AI.run&&AI.adapt[AI.run.zone]>.55&&game.t-AI.run.t<1.8);   // he has your pattern: he waits for it and counters instead of opening up
+    if(r<ag*FE.lead*(reading?.55:1)){ if(AI.sig&&Math.random()<.3){ AI.combo=AI.sig.combo.slice(); AI.sigT=game.t; } else AI.combo=aiPickCombo(f,false); }
     else if(r<ag+.2) aiMove(-.5,1,rnd(.25,.5));
     else AI.combo=Math.random()<.6?['jab']:['jab','cross'];
     return;
